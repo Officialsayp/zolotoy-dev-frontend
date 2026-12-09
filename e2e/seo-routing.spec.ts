@@ -144,3 +144,41 @@ test('unknown /ru/ path serves the Russian 404 document', async ({ request }) =>
   expect(html).toContain('<html lang="ru">')
   expect(html).toContain('Страница не найдена')
 })
+
+test('agent-readable resources match the public HTML route contract', async ({ request }, testInfo) => {
+  const llms = await request.get('/llms.txt')
+  expect(llms.status()).toBe(200)
+  expect(llms.headers()['content-type']).toMatch(/^text\/plain(?:;|$)/i)
+  const index = await llms.text()
+  expect(index).toMatch(/^# .+\n\n> /)
+  expect(index).toContain('https://maxzolotoy.com/en/')
+  expect(index).toContain('https://maxzolotoy.com/ru/')
+  for (const [path] of CANONICALS) {
+    for (const prefix of ['', '/ru']) {
+      const route = prefix + path
+      const canonical = 'https://zolotoy.dev' + route
+      const doc = await request.get(route, { headers: { Accept: 'text/markdown' } })
+      expect(doc.status()).toBe(200)
+      expect(doc.headers()['content-type']).toMatch(/^text\/html(?:;|$)/i)
+      const html = await doc.text()
+      expect(html).toContain('rel="alternate" type="text/markdown" href="' + canonical + 'index.md"')
+      expect(html).toContain('rel="describedby" href="https://zolotoy.dev/llms.txt"')
+      expect(html).toContain('"@type":"Person"')
+      expect(html).toContain('"@id":"https://maxzolotoy.com/#maxim-zolotoy"')
+      expect(index).toContain('(' + canonical + 'index.md)')
+      const response = await request.get(route + 'index.md', { maxRedirects: 0 })
+      expect(response.status()).toBe(200)
+      expect(response.headers()['content-type']).toMatch(/^text\/markdown(?:;|$)/i)
+      expect(response.headers().link).toBe('<' + canonical + '>; rel="canonical"')
+      expect(await response.text()).toMatch(/^# /)
+      if (testInfo.config.metadata.staging) expect(response.headers()['x-robots-tag']).toBe('noindex,nofollow')
+      const head = await request.head(route + 'index.md', { maxRedirects: 0 })
+      expect(head.status()).toBe(200)
+      expect(head.headers().link).toBe('<' + canonical + '>; rel="canonical"')
+      expect((await head.body()).length).toBe(0)
+    }
+  }
+  for (const path of ['/unknown/index.md', '/ru/unknown/index.md', '/demo/index.md']) {
+    expect((await request.get(path, { maxRedirects: 0 })).status()).toBe(404)
+  }
+})

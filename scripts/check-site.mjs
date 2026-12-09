@@ -7,6 +7,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderMarkdown, markdownPath } from './machine-content.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = resolve(root, 'dist')
@@ -170,6 +171,45 @@ function checkPage(route, locale) {
   const hasLang = blocks.some((b) => JSON.stringify(b).includes(`"inLanguage":"${locale}"`))
   check(hasLang, `${urlPath}: JSON-LD inLanguage=${locale}`)
 
+  // One stable, self-contained identity graph (same identity as saypix).
+  const nodes = blocks.flatMap(block => block?.['@graph'] ?? (block ? [block] : []))
+  const people = nodes.filter(node => node['@type'] === 'Person')
+  const person = people[0]
+  const identity = 'https://maxzolotoy.com/#maxim-zolotoy'
+  check(people.length === 1 && person?.['@id'] === identity, urlPath + ': exactly one shared Person')
+  check(person?.name === (locale === 'ru' ? 'Максим Золотой' : 'Maxim Zolotoy'), urlPath + ': localized person name')
+  check(person?.url === 'https://maxzolotoy.com/', urlPath + ': primary author website')
+  check(JSON.stringify(person?.sameAs) === JSON.stringify(['https://github.com/Officialsayp', 'https://t.me/max_zolotoy']), urlPath + ': sameAs matches saypix')
+  const website = nodes.find(node => node['@type'] === 'WebSite')
+  check(website?.['@id'] === 'https://zolotoy.dev/#website' && website?.author?.['@id'] === identity, urlPath + ': distinct website with shared author')
+  check(JSON.stringify(website?.inLanguage) === JSON.stringify(['en', 'ru']), urlPath + ': stable bilingual WebSite')
+  const webpage = nodes.find(node => node['@type'] === 'WebPage')
+  check(webpage?.url === canonical && webpage?.inLanguage === locale && webpage?.isPartOf?.['@id'] === website?.['@id'], urlPath + ': canonical localized WebPage')
+  check(!nodes.some(node => ['Organization', 'ProfilePage'].includes(node['@type'])), urlPath + ': technical site is not an organization or profile page')
+  if (route.routeId !== 'home') {
+    const article = nodes.find(node => node['@type'] === 'TechArticle')
+    check(article?.author?.['@id'] === identity && article?.mainEntityOfPage?.['@id'] === webpage?.['@id'] && webpage?.mainEntity?.['@id'] === article?.['@id'], urlPath + ': article and author graph links')
+  } else {
+    check(webpage?.mainEntity?.['@id'] === 'https://zolotoy.dev#software-source-code', urlPath + ': same project ID as saypix')
+  }
+  check(!nodes.some(node => node['@type'] === 'SoftwareSourceCode') || ['home', 'order'].includes(route.routeId), urlPath + ': no invented source-code entities for planned services')
+
+  const mdPath = markdownPath(urlPath)
+  const mdUrl = 'https://zolotoy.dev' + mdPath
+  check(html.includes('rel="alternate" type="text/markdown" href="' + mdUrl + '"'), urlPath + ': Markdown discovery')
+  check(html.includes('rel="describedby" href="https://zolotoy.dev/llms.txt"'), urlPath + ': llms.txt discovery')
+  const mdFile = join(distDir, mdPath.slice(1))
+  check(existsSync(mdFile), urlPath + ': Markdown file exists')
+  if (existsSync(mdFile)) {
+    const md = readFileSync(mdFile, 'utf8')
+    check(md === renderMarkdown(html, canonical, locale), urlPath + ': Markdown matches canonical main content')
+    check((md.match(/^# /gm) ?? []).length === 1, urlPath + ': one Markdown H1')
+    check(md.includes('(' + canonical + ')'), urlPath + ': Markdown identifies original HTML')
+    check(md.includes('https://maxzolotoy.com/' + locale + '/'), urlPath + ': author profile in Markdown')
+    check(!/<(?:script|style|html|iframe)\b/i.test(md), urlPath + ': no raw runtime markup')
+    if (locale === 'ru') check(/[А-Яа-яЁё]/.test(md), urlPath + ': localized Markdown')
+  }
+
   // Meaningful complete body before JS.
   check(
     body.includes('portfolio-section') || body.includes('portfolio-hero'),
@@ -239,6 +279,23 @@ if (existsSync(sitemapPath)) {
     'sitemap has hreflang alternates',
   )
 }
+
+// llms.txt lists exactly the twelve public Markdown variants, never demo/404.
+const llmsPath = join(distDir, 'llms.txt')
+check(existsSync(llmsPath), 'llms.txt exists')
+if (existsSync(llmsPath)) {
+  const llms = readFileSync(llmsPath, 'utf8')
+  check(/^# .+\n\n> /.test(llms), 'llms.txt: H1 and summary')
+  const urls = [...llms.matchAll(/\((https:\/\/zolotoy\.dev\/[^)]*index\.md)\)/g)].map(match => match[1])
+  const expected = PUBLIC_ROUTES.flatMap(route => [
+    'https://zolotoy.dev' + markdownPath(route.path),
+    'https://zolotoy.dev' + markdownPath('/ru' + route.path),
+  ])
+  check(urls.length === expected.length && new Set(urls).size === expected.length && expected.every(url => urls.includes(url)), 'llms.txt: exactly all 12 localized Markdown URLs')
+  check(llms.includes('(https://maxzolotoy.com/en/)') && llms.includes('(https://maxzolotoy.com/ru/)'), 'llms.txt: real primary profile pages')
+}
+check(!existsSync(join(distDir, 'demo', 'index.md')), 'demo has no Markdown version')
+check(!existsSync(join(distDir, '404.md')), '404 has no Markdown version')
 
 // 404 documents: noindex.
 const notFoundPath = join(distDir, '404.html')

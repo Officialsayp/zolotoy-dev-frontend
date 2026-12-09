@@ -209,3 +209,7 @@ Reviewed against [OpenAI AGENTS.md guidance](https://learn.chatgpt.com/docs/agen
 and [GPT-6 Astra guidance](https://developers.openai.com/api/docs/guides/latest-model)
 on 2026-09-06. This file guides behavior; model selection and reasoning effort remain
 Codex settings.
+
+## Agent-readable public documents
+
+Keep `scripts/machine-content.mjs` and the public prerender in sync. Generate Markdown from the rendered `main#main-content`, not a second manual copy of project claims. Use the existing author identity `https://maxzolotoy.com/#maxim-zolotoy` and the public `sameAs` profiles from `saypix`; do not identify the engineering site as an Organization or duplicate the primary ProfilePage. Keep HTML canonical/hreflang and sitemap unchanged, and do not include demo or 404 documents in llms.txt. A routing profile change requires reviewed host installation before relying on its headers.

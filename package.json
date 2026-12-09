@@ -13,7 +13,7 @@
     "build": "npm run type-check && vite build && vite build --ssr src/portfolio/entry-server.ts --outDir .prerender --emptyOutDir && node scripts/prerender.mjs && npm run check",
     "build:e2e": "vite build && vite build --ssr src/portfolio/entry-server.ts --outDir .prerender --emptyOutDir && node scripts/prerender.mjs",
     "build-only": "vite build",
-    "check": "node scripts/check-site.mjs",
+    "check": "node --test scripts/machine-content.test.mjs && node scripts/check-site.mjs",
     "preview": "wrangler dev",
     "preview:selectel": "node scripts/selectel-servers.mjs",
     "check:selectel": "node scripts/check-selectel.mjs",

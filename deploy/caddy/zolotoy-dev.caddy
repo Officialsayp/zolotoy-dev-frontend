@@ -36,6 +36,12 @@ https://origin.zolotoy.dev {
 		/ru/404 /ru/404.html
 		default ""
 	}
+	# Markdown mirrors only canonical public documents.
+	map {path} {zd_markdown} {
+		~^(/(?:ru/)?(?:(?:architecture|services/(?:order|auth|notification|url-shortener))/)?)index\.md$ ${1}
+		default ""
+	}
+	@markdown expression `{zd_markdown} != ''`
 	# Cloudflare ASSETS auto-trailing-slash aliases use 307, not Worker 308.
 	map {path} {zd_alias} {
 		~^/(index|index\.html)$ /
@@ -133,6 +139,8 @@ https://origin.zolotoy.dev {
 		handle @static {
 			# Pin the Worker MIME: Linux's MIME registry otherwise selects text/xml.
 			header /sitemap.xml Content-Type "application/xml"
+			header @markdown Content-Type "text/markdown; charset=utf-8"
+			header @markdown Link "<https://zolotoy.dev{zd_markdown}>; rel=\"canonical\""
 			file_server {
 				disable_canonical_uris
 			}
