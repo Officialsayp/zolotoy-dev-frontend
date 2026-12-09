@@ -33,7 +33,12 @@ This pipeline is independent of the legacy staging user `zolotoydeploy` (retirem
   `VITE_DEPLOY_ENV=production`; it tests and packages that exact build using
   `package-release.py`. The deployment job downloads the same run's immutable
   archive and does not reinstall dependencies or rebuild with secrets available.
-  Its release ID comes from the successful verification job, including on retry.
+  Its release ID, immutable artifact ID and archive SHA-256 come from the
+  successful verification job, including on retry. Both PR handoff and deploy
+  wait up to 90 seconds for that exact ID and release name to appear in the
+  current run's REST artifact list; unexpected metadata or timeout fails closed.
+  The downloader verifies the artifact digest, and the deploy job verifies the
+  original archive SHA-256 before sending it to the VPS.
 - Deploys as non-root `zolotoyprod`; SHA-256 verifies archive and individual files.
 - Atomically switches the production `current` symlink, then compares HTTPS
   responses through local Nginx HTTPS for /, /ru/, /demo/, a deep demo route,
