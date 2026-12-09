@@ -21,7 +21,19 @@ jobs:
           package-manager-cache: false
       - name: Record existing npm audit findings
         run: |
-          npm audit --json > "$RUNNER_TEMP/audit-before.json" || true
+          # Audit the unchanged main manifest and lockfile, independently of
+          # the candidate overrides (npm validates them before audit).
+          mkdir -p "$RUNNER_TEMP/audit-baseline"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'))
+          delete p.overrides.jsdom
+          delete p.overrides['miniflare@5.20261023.3-beta']
+          const dir=process.env.RUNNER_TEMP+'/audit-baseline'
+          fs.writeFileSync(dir+'/package.json',JSON.stringify(p,null,2)+'\n')
+          fs.copyFileSync('package-lock.json',dir+'/package-lock.json')
+          JS
+          (cd "$RUNNER_TEMP/audit-baseline" && npm audit --json > "$RUNNER_TEMP/audit-before.json") || true
           node --input-type=module <<'JS'
           import fs from 'node:fs'
           import assert from 'node:assert/strict'
