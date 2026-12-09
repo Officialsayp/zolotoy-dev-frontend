@@ -51,3 +51,13 @@ test('llms.txt follows the format and links both locales and the real author sit
   assert.ok(result.includes('(https://maxzolotoy.com/ru/)'))
   assert.doesNotMatch(result, /\/demo\/index\.md|\/uslugi\/|\/kontakty\//)
 })
+
+test('diagram semantics and CSS-separated action links survive SSR whitespace removal', () => {
+  const html = '<main id="main-content"><h1>Architecture</h1><figure><ul class="arch-diagram__flow"><li class="is-planned"><span class="arch-diagram__node-label">Kafka</span><span class="arch-diagram__node-desc">Event transport</span></li><li><span class="arch-diagram__node-label">Order</span><span class="arch-diagram__node-desc">HTTP</span></li></ul></figure><div class="portfolio-card__actions"><a href="/architecture/">Architecture</a><a href="/services/order/">Order</a></div></main>'
+  const en = renderMarkdown(html, 'https://zolotoy.dev/', 'en')
+  assert.ok(en.includes('- **Kafka** (planned) — Event transport'))
+  assert.ok(en.includes('- **Order** — HTTP'))
+  assert.ok(en.includes('- [Architecture](https://zolotoy.dev/architecture/)\n- [Order](https://zolotoy.dev/services/order/)'))
+  const ru = renderMarkdown(html, 'https://zolotoy.dev/ru/', 'ru')
+  assert.ok(ru.includes('- **Kafka** (план) — Event transport'))
+})

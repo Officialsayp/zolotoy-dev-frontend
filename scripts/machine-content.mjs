@@ -21,6 +21,7 @@ function text(value) {
 }
 
 function link(label, href, canonical) {
+  if (!href) return label
   try {
     const url = new URL(href, canonical)
     if (!['https:', 'http:', 'mailto:'].includes(url.protocol)) return label
@@ -62,6 +63,25 @@ function inline(node, canonical) {
 }
 
 function renderChildren(node, canonical) {
+  // Vue may remove whitespace between adjacent styled inline nodes during
+  // SSR. Preserve the architecture diagram's label/description semantics
+  // and its planned flag instead of concatenating them as plain text.
+  if (node.nodeType === 1 && node.tagName === 'LI' && node.parentElement?.classList.contains('arch-diagram__flow')) {
+    const label = node.querySelector('.arch-diagram__node-label')
+    const description = node.querySelector('.arch-diagram__node-desc')
+    if (label && description) {
+      const ru = new URL(canonical).pathname.startsWith('/ru/')
+      const planned = node.classList.contains('is-planned') ? (ru ? ' (план)' : ' (planned)') : ''
+      return '**' + inline(label, canonical).trim() + '**' + planned + ' — ' + inline(description, canonical).trim()
+    }
+  }
+  // Action groups are visually spaced by CSS; use a Markdown link list.
+  if (node.nodeType === 1 && (node.classList.contains('portfolio-hero__ctas') || node.classList.contains('portfolio-card__actions'))) {
+    const children = [...node.children]
+    if (children.length && children.every(child => child.tagName === 'A')) {
+      return children.map(child => '- ' + inline(child, canonical).trim()).join('\n')
+    }
+  }
   const parts = []
   let pending = ''
   const flush = () => {
@@ -151,6 +171,7 @@ export function renderLlmsTxt(pages) {
     '## Author and source repositories', '',
     '- [Maxim Zolotoy — English profile](https://maxzolotoy.com/en/): Personal site, profile, projects and contacts.',
     '- [Максим Золотой — русское портфолио](https://maxzolotoy.com/ru/): Личный сайт, проекты и контакты.',
+    '- [Primary portfolio index (llms.txt)](https://maxzolotoy.com/llms.txt): Machine-readable index of the author’s personal website.',
     '- [Go backend source](https://github.com/Officialsayp/zolotoy-dev-backend): Implementation and backend contracts.',
     '- [Frontend source](https://github.com/Officialsayp/zolotoy-dev-frontend): Public portfolio, mock demo and build tooling.',
     '- [GitHub profile](https://github.com/Officialsayp): Author’s public repositories.',
