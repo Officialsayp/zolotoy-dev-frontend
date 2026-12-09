@@ -1,0 +1,88 @@
+name: Isolated ws security compatibility probe
+
+on:
+  push:
+    branches: [codex/probe-ws-security-20261210]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Record existing npm audit findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit-before.json" || true
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/audit-before.json','utf8'))
+          assert(!a.error && a.vulnerabilities && a.metadata,'Invalid audit response')
+          console.log('Baseline:',JSON.stringify(a.metadata.vulnerabilities))
+          for(const [name,v] of Object.entries(a.vulnerabilities)){
+            console.log(name,JSON.stringify({severity:v.severity,range:v.range,nodes:v.nodes,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range,severity:x.severity})}))
+          }
+          JS
+      - name: Resolve patched ws without modifying runtime dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import assert from 'node:assert/strict'
+          const before=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8'})).packages
+          const after=JSON.parse(fs.readFileSync('package-lock.json','utf8')).packages
+          for(const k of new Set([...Object.keys(before),...Object.keys(after)])){
+            if(JSON.stringify(before[k])===JSON.stringify(after[k])) continue
+            assert(k && k.endsWith('/ws') && (!before[k] || before[k].dev===true) && (!after[k] || after[k].dev===true),'Unexpected lockfile change: '+k)
+            console.log('Changed:',k,before[k]?.version??'-','->',after[k]?.version??'-')
+          }
+          const ws=Object.entries(after).filter(([k])=>k.endsWith('/ws'))
+          assert(ws.length>0)
+          for(const [k,v] of ws) assert.equal(v.version,'8.23.1',k)
+          JS
+          git diff --check
+          sha256sum package-lock.json
+          echo LOCKFILE_DIFF_BEGIN
+          git diff --no-color -- package-lock.json
+          echo LOCKFILE_DIFF_END
+      - name: Install candidate lockfile
+        run: npm ci
+      - name: Check resolved dependency tree
+        run: npm ls ws miniflare wrangler --all
+      - name: Review candidate audit
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit-after.json" || true
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/audit-after.json','utf8'))
+          assert(!a.error && a.vulnerabilities && a.metadata,'Invalid audit response')
+          console.log('Candidate:',JSON.stringify(a.metadata.vulnerabilities))
+          console.log('Remaining audit packages:',Object.keys(a.vulnerabilities).join(', '))
+          for(const name of ['ws','miniflare','wrangler']) assert(!a.vulnerabilities[name],'Target remains: '+name)
+          JS
+      - name: Verify development tool compatibility
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Retain candidate package files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isolated-ws-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+          if-no-files-found: error
