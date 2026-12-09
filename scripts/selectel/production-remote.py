@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Isolated non-root release transaction for zolotoy.dev."""
 from contextlib import contextmanager
+from html.parser import HTMLParser
 import fcntl
 import hashlib
 import json
@@ -23,6 +24,39 @@ HOST = "zolotoy.dev"
 MAX_BYTES = 128 * 1024 * 1024
 ID_RE = re.compile(r"[0-9a-f]{40}-[1-9][0-9]{0,19}-[1-9][0-9]{0,5}")
 LEGACY_ID_RE = re.compile(r"prod-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}")
+PUBLIC_PAGES = ("", "architecture/", "services/order/", "services/auth/",
+                "services/notification/", "services/url-shortener/")
+MARKDOWN_FILES = {prefix + page + "index.md" for prefix in ("", "ru/")
+                  for page in PUBLIC_PAGES}
+MACHINE_FILES = MARKDOWN_FILES | {"llms.txt"}
+
+
+def machine_documents(files, *, mandatory=False):
+    """Old releases without agent-facing documents retain their original contract."""
+    markdown = {name for name in files if name.endswith("index.md")}
+    if not mandatory and not markdown and "llms.txt" not in files:
+        return []
+    require(markdown == MARKDOWN_FILES and "llms.txt" in files,
+            "Incomplete or unexpected public Markdown inventory")
+    return sorted(markdown)
+
+
+class Discovery(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.markdown = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "link" and values.get("type") == "text/markdown":
+            if values.get("rel") == "alternate":
+                self.markdown.append(values.get("href"))
+
+
+def check_discovery(html, url):
+    parser = Discovery()
+    parser.feed(html.decode("utf-8"))
+    require(parser.markdown == [url], "Missing or ambiguous HTML Markdown discovery: " + url)
 
 
 def require(ok, msg):
@@ -93,7 +127,7 @@ def safe_member(name):
     )
 
 
-def verify_release(directory, release, *, legacy=False):
+def verify_release(directory, release, *, legacy=False, mandatory_machine=False):
     manifest_path = directory / "manifest.json"
     require(manifest_path.is_file() and not manifest_path.is_symlink(), "Unsafe release manifest")
     manifest = json.loads(manifest_path.read_text())
@@ -109,6 +143,7 @@ def verify_release(directory, release, *, legacy=False):
                 and digest(smoke_path) == manifest.get("smoke_sha256"), "Smoke code checksum mismatch")
     files = manifest.get("files")
     require(isinstance(files, dict) and bool(files), "Missing manifest entries")
+    machine_documents(files, mandatory=mandatory_machine)
     site = directory / "site"
     require(site.is_dir() and not site.is_symlink(), "Unsafe release site")
     actual = set()
@@ -152,7 +187,7 @@ def unpack(archive, release):
                 with source, dest.open("xb") as output:
                     shutil.copyfileobj(source, output)
                 dest.chmod(0o644)
-        verify_release(temp, release)
+        verify_release(temp, release, mandatory_machine=True)
         # Caddy runs as a different user. All ancestors must be traversable even
         # when the SSH account has a restrictive umask.
         for directory in (path for path in temp.rglob("*") if path.is_dir()):
@@ -168,18 +203,36 @@ def unpack(archive, release):
 def smoke(target):
     deadline = time.monotonic() + 120
 
-    def request(path, expected):
+    def request(path, expected, *, method="GET", content_type=None, canonical=None):
         remaining = deadline - time.monotonic()
         require(remaining > 0, "Production smoke exceeded its deadline")
+        inspect_headers = content_type is not None
+        options = ["--include"] if inspect_headers else []
+        if method == "HEAD":
+            options.append("--head")
         result = subprocess.run([
             "curl", "--disable", "--silent", "--show-error", "--fail",
             "--noproxy", "*", "--proto", "=https", "--tlsv1.2", "--connect-timeout", "5",
-            "--max-time", "15", "--write-out", "\n%{http_code}",
+            "--max-time", str(min(15, remaining)), "--max-filesize", str(MAX_BYTES),
+            "--write-out", "\n%{http_code}", *options,
             "--resolve", HOST + ":443:127.0.0.1", "https://" + HOST + path,
         ], capture_output=True, check=False, timeout=min(20, remaining))
         require(result.returncode == 0, "Production HTTPS failed: " + path)
         body, _, status = result.stdout.rpartition(b"\n")
         require(status == b"200", "Unexpected production status: " + path)
+        if inspect_headers:
+            head, separator, body = body.partition(b"\r\n\r\n")
+            require(bool(separator), "Missing response headers: " + path)
+            lines = head.decode("iso-8859-1").split("\r\n")
+            require(lines[0].split()[1] == "200", "Unexpected HTTP response: " + path)
+            headers = {}
+            for line in lines[1:]:
+                key, value = line.split(":", 1)
+                headers.setdefault(key.lower(), []).append(value.strip())
+            require(headers.get("content-type") == [content_type], "Wrong MIME: " + path)
+            require("x-robots-tag" not in headers, "Unexpected public robots header: " + path)
+            if canonical is not None:
+                require(headers.get("link") == [canonical], "Wrong canonical Link: " + path)
         require(body == expected, "Unexpected production content: " + path)
 
     request("/_health", b"ok")
@@ -198,6 +251,31 @@ def smoke(target):
     for name in sorted(assets):
         require(safe_member("site/" + name), "Unsafe asset reference")
         request("/" + quote(name, safe="/"), (target / name).read_bytes())
+    # Use the verified manifest, not directory globs or an external hostname.
+    files = json.loads((target.parent / "manifest.json").read_text())["files"]
+    markdown = machine_documents(files)
+    if markdown:
+        llms = (target / "llms.txt").read_bytes()
+        request("/llms.txt", llms, content_type="text/plain; charset=utf-8")
+        request("/llms.txt", b"", method="HEAD", content_type="text/plain; charset=utf-8")
+        for name in markdown:
+            path = "/" + name
+            html_path = path.removesuffix("index.md")
+            url = "https://" + HOST + path
+            canonical = f'<https://{HOST}{html_path}>; rel="canonical"'
+            data = (target / name).read_bytes()
+            require(data.startswith(b"# "), "Invalid Markdown: " + path)
+            require(url.encode() in llms, "Missing llms discovery: " + path)
+            html_name = name.removesuffix("index.md") + "index.html"
+            require(html_name in files, "Missing canonical HTML: " + path)
+            html = (target / html_name).read_bytes()
+            check_discovery(html, url)
+            request(html_path, html, content_type="text/html; charset=utf-8")
+            request(path, data, content_type="text/markdown; charset=utf-8", canonical=canonical)
+            request(path, b"", method="HEAD", content_type="text/markdown; charset=utf-8",
+                    canonical=canonical)
+        print(f"Machine content smoke passed: {len(markdown)} Markdown documents and llms.txt",
+              flush=True)
     request("/_release", identity)
 
 

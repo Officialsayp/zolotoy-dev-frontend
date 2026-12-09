@@ -67,6 +67,26 @@ else:
     if not file.is_file():
         raise SystemExit(22)
     body = file.read_bytes()
+if '--include' in args:
+    mime = ('text/markdown; charset=utf-8' if path.endswith('index.md') else
+            'text/plain; charset=utf-8' if path == '/llms.txt' else 'text/html; charset=utf-8')
+    canonical = '<https://zolotoy.dev' + path.removesuffix('index.md') + '>; rel="canonical"'
+    fault = os.environ.get('MACHINE_FAULT') if active == os.environ.get('MACHINE_FAIL_RELEASE') else None
+    if path == '/ru/services/order/index.md':
+        if fault == 'mime':
+            mime = 'text/html'
+        if fault == 'canonical':
+            canonical = '<https://zolotoy.dev/>; rel="canonical"'
+        if fault == 'bytes':
+            body = b'wrong content'
+    headers = ['HTTP/2 200', 'content-type: ' + mime]
+    if path.endswith('index.md'):
+        headers.append('link: ' + canonical)
+    if fault == 'noindex' and path == '/index.md':
+        headers.append('x-robots-tag: noindex, nofollow')
+    if '--head' in args and not (fault == 'head' and path == '/index.md'):
+        body = b''
+    body = ('\r\n'.join(headers) + '\r\n\r\n').encode() + body
 sys.stdout.buffer.write(body + b'\n200')
 '''
 
@@ -85,6 +105,15 @@ class ProductionTransactions(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('<!doctype html><html><script src="/assets/app-123.js"></script>'
                             '<link rel="stylesheet" href="/assets/app-123.css"><div id="app"></div></html>')
+        urls = []
+        for name in sorted(packager.MACHINE_FILES - {"llms.txt"}):
+            url = "https://zolotoy.dev/" + name
+            urls.append(url)
+            (self.dist / name).write_text("# Fixture\n")
+            html = self.dist / (name.removesuffix(".md") + ".html")
+            html.write_text(html.read_text().replace("</html>",
+                f'<link rel="alternate" type="text/markdown" href="{url}"></html>'))
+        (self.dist / "llms.txt").write_text("\n".join(urls) + "\n")
         (self.dist / "assets/app-123.js").write_text("console.log('fixture');\n")
         (self.dist / "assets/app-123.css").write_text("body { color: black; }\n")
         (self.dist / "demo/mockServiceWorker.js").write_text("/* Mock Service Worker */\n")
@@ -152,6 +181,8 @@ class ProductionTransactions(unittest.TestCase):
                      "/assets/app-123.css", "/demo/mockServiceWorker.js"):
             self.assertIn(path, paths)
         self.assertEqual(paths.count("/_release"), 2)
+        for name in packager.MACHINE_FILES:
+            self.assertEqual(paths.count("/" + name), 2)
         self.assertFalse((self.releases / (".incoming-" + OLD)).exists())
 
     def test_restrictive_umask_does_not_make_nested_pages_private(self):
@@ -201,6 +232,8 @@ class ProductionTransactions(unittest.TestCase):
     def install_legacy(self):
         site = self.releases / LEGACY / "site"
         shutil.copytree(self.dist, site)
+        for name in packager.MACHINE_FILES:
+            (site / name).unlink()
         (site / "release-id.txt").write_text(LEGACY + "\n")
         manifest = {"environment": "selectel-production", "mode": "mock", "release_id": LEGACY,
                     "source_commit": "8c7625cbd433b18802d0ba95006ae2878a7d63cd",
@@ -225,6 +258,40 @@ class ProductionTransactions(unittest.TestCase):
         result = self.run_remote("rollback", LEGACY)
         self.assertNotEqual(result.returncode, 0)
         self.assert_active(NEW)
+
+    def test_machine_content_regressions_restore_previous(self):
+        self.assert_success(self.publish(OLD))
+        faults = ("mime", "canonical", "bytes", "head", "noindex", "missing-md", "missing-llms")
+        for i, fault in enumerate(faults, 200):
+            release = "d" * 40 + f"-{i}-1"
+            env = {**self.env, "MACHINE_FAIL_RELEASE": release, "MACHINE_FAULT": fault}
+            if fault.startswith("missing-"):
+                env.update(FAIL_RELEASE=release,
+                           FAIL_PATH="/llms.txt" if fault == "missing-llms" else "/index.md")
+            with self.subTest(fault=fault):
+                result = self.publish(release, env=env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_active(OLD)
+                self.assertTrue((self.releases / release).is_dir())
+                self.assertIn("Machine content smoke passed", result.stdout)
+
+    def test_packager_rejects_missing_machine_files(self):
+        for name in ("llms.txt", "ru/services/order/index.md"):
+            path = self.dist / name
+            saved = path.read_bytes()
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "Incomplete build"):
+                packager.package(self.dist, self.root / "missing.tar.gz", NEW)
+            path.write_bytes(saved)
+
+    def test_missing_html_discovery_restores_previous(self):
+        self.assert_success(self.publish(OLD))
+        html = self.dist / "ru/services/order/index.html"
+        html.write_text(html.read_text().replace('type="text/markdown"', 'type="text/plain"'))
+        result = self.publish(NEW)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Markdown discovery", result.stderr)
+        self.assert_active(OLD)
 
     def rewrite_bundle(self, bundle, *, replacement=None, extra=None):
         with tarfile.open(bundle, "r:gz") as archive:

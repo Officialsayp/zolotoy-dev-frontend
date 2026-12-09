@@ -36,10 +36,19 @@ This pipeline is independent of the legacy staging user `zolotoydeploy` (retirem
   Its release ID comes from the successful verification job, including on retry.
 - Deploys as non-root `zolotoyprod`; SHA-256 verifies archive and individual files.
 - Atomically switches the production `current` symlink, then compares HTTPS
-  responses from local Caddy for /, /ru/, /demo/, a deep demo route, robots.txt,
-  sitemap.xml, entry JS/CSS and MSW. It checks /_health and /_release, including
-  identity again after the smoke. Failed smoke or SIGHUP/SIGINT/SIGTERM restores
-  the previous symlink and checks it. Older releases are retained.
+  responses through local Nginx HTTPS for /, /ru/, /demo/, a deep demo route,
+  robots.txt, sitemap.xml, entry JS/CSS and MSW. The new production archive
+  requires llms.txt and all twelve public Markdown documents; the in-lock
+  smoke checks exact bytes, GET and HEAD, MIME, canonical Link, absence of
+  public noindex headers, and HTML/llms discovery for each locale/page.
+  It retains /_health and /_release checks, including identity again after
+  the smoke. A failed smoke or SIGHUP/SIGINT/SIGTERM restores the previous
+  symlink and verifies it against its own stored manifest. Historical
+  releases with no Markdown or llms.txt retain their original smoke contract;
+  partially populated machine content fails closed. Older releases are
+  retained according to the host's separate retention policy. The local
+  HTTPS smoke has its existing 120-second deadline and never contacts the
+  retired public staging hostname.
 - The remote lock rejects overlapping transactions. Both directory ancestors and
   nested release directories are readable by Caddy even with a restrictive umask.
 - SSH refuses unknown host keys; no `StrictHostKeyChecking=no` or sudo in CI.
@@ -155,6 +164,6 @@ kept outside the deployment user's writable tree under
 `/var/backups/zolotoy-dev-production/`.
 
 A SIGKILL or host power loss cannot be trapped. Inspect `current` and the
-web content before retrying in those cases. No release pruning is performed
-until a separate retention policy is approved. Disabling the repository variable
+web content before retrying in those cases. Deployment itself does not prune
+releases; the separately managed host retention policy applies. Disabling the repository variable
 does not cancel a deployment that has already started.

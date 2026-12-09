@@ -16,7 +16,9 @@ PUBLIC_DOCUMENTS = (
     "services/auth/index.html", "services/notification/index.html",
     "services/url-shortener/index.html",
 )
-REQUIRED_FILES = set(PUBLIC_DOCUMENTS) | {"ru/" + path for path in PUBLIC_DOCUMENTS} | {
+MACHINE_FILES = {prefix + path.removesuffix(".html") + ".md"
+                 for prefix in ("", "ru/") for path in PUBLIC_DOCUMENTS} | {"llms.txt"}
+REQUIRED_FILES = set(PUBLIC_DOCUMENTS) | {"ru/" + path for path in PUBLIC_DOCUMENTS} | MACHINE_FILES | {
     "404.html", "ru/404.html", "demo/index.html", "demo/mockServiceWorker.js",
     "robots.txt", "sitemap.xml",
 }
