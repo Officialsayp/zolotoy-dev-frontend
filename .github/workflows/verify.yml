@@ -32,12 +32,12 @@ jobs:
     outputs:
       release_id: ${{ steps.package.outputs.release_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -93,16 +93,30 @@ jobs:
           printf 'release_id=%s\n' "$RELEASE_ID" >> "$GITHUB_OUTPUT"
 
       - name: Retain the verified production archive
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selectel-production-${{ steps.package.outputs.release_id }}
           path: ${{ runner.temp }}/zolotoy-dev-production.tar.gz
           if-no-files-found: error
           retention-days: 14
 
+      # Exercise the same artifact lookup as the production reusable workflow
+      # before merge, without a production environment or SSH credentials.
+      - name: Download verified archive for PR handoff test
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: selectel-production-${{ steps.package.outputs.release_id }}
+          path: ${{ runner.temp }}/selectel-production-handoff-test
+          digest-mismatch: error
+
+      - name: Verify downloaded archive equals packaged build
+        if: github.event_name == 'pull_request'
+        run: cmp "$RUNNER_TEMP/zolotoy-dev-production.tar.gz" "$RUNNER_TEMP/selectel-production-handoff-test/zolotoy-dev-production.tar.gz"
+
       - name: Upload failure artifacts
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-artifacts
           path: |
