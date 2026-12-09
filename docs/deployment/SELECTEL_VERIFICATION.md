@@ -1,5 +1,7 @@
 # Selectel staging verification — 2026-10-18
 
+> **2026-12-09:** public Selectel staging retirement is approved. This document describes the historical route contract and isolated test fixtures, not an instruction to restore a live staging host. See [retirement plan](SELECTEL_STAGING.md).
+
 Prepared from `main` at `105a395c891f808bb515052986d84a33301a537b` on
 `codex/selectel-staging`. This records local preparation, not a remote release.
 

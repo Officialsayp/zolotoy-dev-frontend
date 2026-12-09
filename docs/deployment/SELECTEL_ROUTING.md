@@ -1,5 +1,7 @@
 # Selectel staging routing contract
 
+> **2026-12-09:** public Selectel staging retirement is approved. This document describes the historical route contract and isolated test fixtures, not an instruction to restore a live staging host. See [retirement plan](SELECTEL_STAGING.md).
+
 The reference is the built `src/edge/worker.ts` plus `wrangler.jsonc` and
 Cloudflare's ASSETS behavior, exercised locally by Wrangler. Caddy preserves
 the declared route, response-body, MIME and browser-cache contract below.

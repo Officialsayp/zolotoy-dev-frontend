@@ -83,11 +83,11 @@ Nginx profile validation is separate: `bash scripts/check-nginx.sh` on Linux wit
 
 ### Deployment
 
-The production frontend is served by **Nginx on a Selectel VPS**. GitHub Actions verifies builds and, when explicitly enabled, publishes an immutable release from `main` with an atomic `current` symlink switch and HTTPS smoke tests. The public production root is `/var/www/zolotoy-dev-production/current`; staging uses `origin.zolotoy.dev` and a separate manual workflow.
+The production frontend is served by **Nginx on a Selectel VPS**. GitHub Actions verifies builds and, when explicitly enabled, publishes an immutable release from `main` with an atomic `current` symlink switch and HTTPS smoke tests. The public production root is `/var/www/zolotoy-dev-production/current`; the separately hosted Selectel staging environment is being retired (decision 2026-12-09); pre-release verification uses CI and isolated local fixtures.
 
 Cloudflare Worker tooling is retained for preview and reference routing; running `npm run deploy` is a separate Cloudflare publication action, **not** the Selectel production deploy. TLS renewal and server-level recovery are administered separately from frontend releases.
 
-See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), and [staging deployment](docs/deployment/SELECTEL_STAGING.md). The older [Caddy/lego TLS recovery guide](docs/deployment/SELECTEL_TLS_RECOVERY.md) is **historical** and must not be used as a live Nginx/Certbot procedure.
+See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), and [staging retirement](docs/deployment/SELECTEL_STAGING.md). The older [Caddy/lego TLS recovery guide](docs/deployment/SELECTEL_TLS_RECOVERY.md) is **historical** and must not be used as a live Nginx/Certbot procedure.
 
 ### Documentation and related repositories
 
@@ -176,11 +176,11 @@ npm run check:selectel   # Историческое сравнение Worker/Ca
 
 ### Публикация
 
-Production-frontend обслуживает **Nginx на VPS Selectel**. GitHub Actions проверяет сборки и, при включённом деплое, публикует неизменяемый релиз из `main` с атомарным переключением симлинка `current` и проверками HTTPS. Корневой каталог production — `/var/www/zolotoy-dev-production/current`; для staging `origin.zolotoy.dev` предусмотрен отдельный ручной workflow.
+Production-frontend обслуживает **Nginx на VPS Selectel**. GitHub Actions проверяет сборки и, при включённом деплое, публикует неизменяемый релиз из `main` с атомарным переключением симлинка `current` и проверками HTTPS. Корневой каталог production — `/var/www/zolotoy-dev-production/current`; отдельный Selectel staging выводится из эксплуатации (решение от 2026-12-09); предрелизная проверка выполняется в CI и изолированных локальных тестах.
 
 Cloudflare Worker сохраняется для предпросмотра и эталонной маршрутизации. Команда `npm run deploy` публикует отдельно в Cloudflare и **не** обновляет Selectel production. Продление TLS-сертификатов и аварийное восстановление сервера управляются отдельно от frontend-релизов.
 
-Подробности: [профиль Nginx](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), [staging deployment](docs/deployment/SELECTEL_STAGING.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
+Подробности: [профиль Nginx](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), [staging retirement](docs/deployment/SELECTEL_STAGING.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
 
 ### Документация и связанные репозитории
 

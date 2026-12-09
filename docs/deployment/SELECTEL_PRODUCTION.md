@@ -16,7 +16,7 @@ The root-owned baseline observed on 21 Oct 2026 points to
 `releases/prod-20261018T145910Z-8c7625cbd433/site`, containing the old
 English text `résumé`. The corrected commit is `ffaa95f`.
 
-This pipeline is separate from the staging user `zolotoydeploy` and the
+This pipeline is independent of the legacy staging user `zolotoydeploy` (retirement approved 2026-12-09) and the
 `/var/www/maxzolotoy` website. No Cloudflare, Caddy, TLS or DNS change occurs.
 
 ## Deployment controls
