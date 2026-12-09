@@ -69,19 +69,19 @@
   },
   "overrides": {
     "@vue/language-core@2.2.12": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.12"
     },
     "@typescript-eslint/typescript-estree@8.69.0": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.12"
     },
     "js-beautify@2.0.3": {
       "glob": "14.0.6"
     },
     "editorconfig@3.0.2": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.12"
     },
     "glob@14.0.6": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.12"
     }
   }
 }
