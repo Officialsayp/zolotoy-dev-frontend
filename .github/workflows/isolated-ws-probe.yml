@@ -42,7 +42,12 @@ jobs:
           }
           assert.equal(after['node_modules/wrangler'].version,'4.172.1')
           assert.equal(after['node_modules/miniflare'].version,'5.20261207.1')
-          const ws=Object.entries(after).filter(([k])=>k.endsWith('/ws'))
+          const isWs=k=>k==='node_modules/ws'||k.endsWith('/node_modules/ws')
+          assert(isWs('node_modules/ws'))
+          assert(isWs('node_modules/miniflare/node_modules/ws'))
+          assert(!isWs('node_modules/@types/ws'))
+          assert(!isWs('node_modules/miniflare/node_modules/@types/ws'))
+          const ws=Object.entries(after).filter(([k])=>isWs(k))
           assert(ws.length>0)
           for(const [k,v] of ws) assert.equal(v.version,'8.23.1',k)
           JS
@@ -67,6 +72,8 @@ jobs:
           console.log('Candidate:',JSON.stringify(a.metadata.vulnerabilities))
           console.log('Remaining audit packages:',Object.keys(a.vulnerabilities).join(', '))
           for(const name of ['ws','miniflare','wrangler']) assert(!a.vulnerabilities[name],'Target remains: '+name)
+          assert.equal(a.metadata.vulnerabilities.high,0,'Unexpected High findings')
+          assert.equal(a.metadata.vulnerabilities.critical,0,'Unexpected Critical findings')
           JS
       - name: Verify development tool compatibility
         run: |
