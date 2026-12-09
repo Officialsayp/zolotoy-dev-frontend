@@ -1,0 +1,79 @@
+name: Isolated dependency compatibility probe
+
+on:
+  push:
+    branches: [codex/probe-glob-minimatch-20261209]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Resolve only the candidate development overrides
+        run: |
+          node --version
+          npm --version
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import assert from 'node:assert/strict'
+          const before=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8'})).packages
+          const after=JSON.parse(fs.readFileSync('package-lock.json','utf8')).packages
+          const paths=new Set([...Object.keys(before),...Object.keys(after)])
+          for(const k of paths){
+            if(JSON.stringify(before[k])===JSON.stringify(after[k])) continue
+            assert(k && (!before[k] || before[k].dev===true) && (!after[k] || after[k].dev===true), 'Non-dev lockfile change: '+k)
+            console.log('Changed:',k,before[k]?.version??'-','->',after[k]?.version??'-')
+          }
+          for(const [k,v] of Object.entries(after)){
+            if(k.endsWith('/minimatch')) assert(['3.1.5','11.0.10'].includes(v.version),k+' '+v.version)
+            if(k.endsWith('/glob')) assert.equal(v.version,'14.0.6',k)
+            if(k.endsWith('/cross-spawn')) assert.equal(v.version,'7.1.2',k)
+          }
+          JS
+          git diff --check
+          sha256sum package-lock.json
+          echo LOCKFILE_DIFF_BEGIN
+          git diff --no-color -- package-lock.json
+          echo LOCKFILE_DIFF_END
+      - name: Install candidate lockfile
+        run: npm ci
+      - name: Check resolved dependency tree
+        run: npm ls glob minimatch cross-spawn --all
+      - name: Review registry audit without hiding unrelated findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit.json" || status=$?
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const audit=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/audit.json','utf8'))
+          assert(!audit.error && audit.vulnerabilities && audit.metadata, 'npm audit did not return a valid report')
+          console.log(JSON.stringify(audit.metadata.vulnerabilities))
+          console.log('Remaining audit packages:',Object.keys(audit.vulnerabilities).join(', '))
+          for(const name of ['glob','minimatch','cross-spawn']) assert(!audit.vulnerabilities[name], 'Target still vulnerable: '+name)
+          JS
+      - name: Verify development tool compatibility
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Retain candidate package files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isolated-dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+          if-no-files-found: error
