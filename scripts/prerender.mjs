@@ -7,6 +7,7 @@
  *
  * Outputs (into dist/):
  *  - one index.html per public route per locale (six EN + six RU documents);
+ *  - one index.md per public HTML document, plus llms.txt;
  *  - a static noindex 404.html;
  *  - sitemap.xml with all 12 canonical URLs and hreflang alternates.
  *
@@ -16,6 +17,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
+import { SITE, markdownPath, renderMarkdown, renderLlmsTxt } from './machine-content.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = join(root, 'dist')
@@ -33,7 +35,12 @@ const { renderPublicPage, publicRoutePaths } = await import(
   pathToFileURL(join(ssrDir, 'entry-server.js')).href
 )
 
-const SITE = 'https://zolotoy.dev'
+const PERSON_ID = 'https://maxzolotoy.com/#maxim-zolotoy'
+const WEBSITE_ID = SITE + '/#website'
+// The project ID is exactly the ID already emitted by saypix PR #51/main.
+const PROJECT_ID = SITE + '#software-source-code'
+const ORDER_CODE_ID = SITE + '/services/order/#software-source-code'
+const PERSON_ALIASES = ['Максим Золотой', 'Макс Золотой', 'Maxim Zolotoy', 'Max Zolotoy', 'maxzolotoy', '@max_zolotoy', 'Officialsayp']
 
 /**
  * Page metadata per route and locale. EN/RU copy mirrors the manifest's
@@ -46,34 +53,12 @@ const ROUTE_META = {
       description:
         'Maxim Zolotoy’s Go backend engineering portfolio: four service case studies with honest current-vs-target architecture and an interactive demo.',
       ogType: 'website',
-      jsonLd: {
-        '@context': 'https://schema.org',
-        '@type': 'WebSite',
-        '@id': 'https://zolotoy.dev/#website',
-        name: 'zolotoy.dev',
-        url: 'https://zolotoy.dev/',
-        inLanguage: 'en',
-        description:
-          'Go backend engineering portfolio: order, auth, notification and URL shortener service case studies.',
-        author: { '@id': 'https://maxzolotoy.com/#maxim-zolotoy' },
-      },
     },
     ru: {
       title: 'zolotoy.dev — портфолио Go-бэкендера',
       description:
         'Портфолио Go-бэкенд-инженера Максима Золотого: четыре технических кейса с честным разделением current/target и интерактивным демо.',
       ogType: 'website',
-      jsonLd: {
-        '@context': 'https://schema.org',
-        '@type': 'WebSite',
-        '@id': 'https://zolotoy.dev/#website',
-        name: 'zolotoy.dev',
-        url: 'https://zolotoy.dev/',
-        inLanguage: 'ru',
-        description:
-          'Портфолио Go-бэкенд-инженера: кейсы сервисов Order, Auth, Notification и URL-сокращателя.',
-        author: { '@id': 'https://maxzolotoy.com/#maxim-zolotoy' },
-      },
     },
   },
   architecture: {
@@ -236,32 +221,85 @@ function hreflangLinks(enPath, ruPath) {
   ]
 }
 
-/** Build the localized TechArticle/WebPage JSON-LD for case-study pages. */
-function caseStudyJsonLd(routeId, locale, url) {
+/** One identity across both domains; the technical site is not a ProfilePage. */
+function portfolioJsonLd(routeId, locale, url) {
   const meta = ROUTE_META[routeId][locale]
-  return {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebPage',
-        '@id': url + '#webpage',
-        url,
-        inLanguage: locale,
-        name: meta.title,
-        isPartOf: { '@id': 'https://zolotoy.dev/#website' },
-        about: { '@id': 'https://maxzolotoy.com/#maxim-zolotoy' },
-      },
-      {
-        '@type': 'TechArticle',
-        '@id': url + '#article',
-        headline: meta.articleTitle ?? meta.title,
-        description: meta.articleDescription ?? meta.description,
-        inLanguage: locale,
-        author: { '@id': 'https://maxzolotoy.com/#maxim-zolotoy' },
-        url,
-      },
-    ],
+  const author = { '@id': PERSON_ID }
+  const name = locale === 'ru' ? 'Максим Золотой' : 'Maxim Zolotoy'
+  const webpageId = url + '#webpage'
+  const graph = [
+    {
+      '@type': 'Person',
+      '@id': PERSON_ID,
+      name,
+      alternateName: PERSON_ALIASES.filter(alias => alias !== name),
+      url: 'https://maxzolotoy.com/',
+      // Same verified public profiles as the primary site's Person.
+      sameAs: ['https://github.com/Officialsayp', 'https://t.me/max_zolotoy'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': WEBSITE_ID,
+      name: 'zolotoy.dev',
+      url: SITE + '/',
+      inLanguage: ['en', 'ru'],
+      author,
+      creator: author,
+    },
+    {
+      '@type': 'WebPage',
+      '@id': webpageId,
+      url,
+      name: meta.title,
+      description: meta.description,
+      inLanguage: locale,
+      isPartOf: { '@id': WEBSITE_ID },
+      author,
+      mainEntity: { '@id': routeId === 'home' ? PROJECT_ID : url + '#article' },
+    },
+  ]
+  if (routeId === 'home') {
+    // Identify the existing backend project, without asserting that all
+    // planned services are implemented or publicly deployed.
+    graph.push({
+      '@type': 'SoftwareSourceCode',
+      '@id': PROJECT_ID,
+      name: 'zolotoy.dev',
+      url: SITE,
+      codeRepository: 'https://github.com/Officialsayp/zolotoy-dev-backend',
+      programmingLanguage: ['Go'],
+      author,
+    })
+  } else {
+    graph.push({
+      '@type': 'TechArticle',
+      '@id': url + '#article',
+      headline: meta.articleTitle ?? meta.title,
+      description: meta.articleDescription ?? meta.description,
+      inLanguage: locale,
+      author,
+      url,
+      mainEntityOfPage: { '@id': webpageId },
+      ...(meta.softwareSourceCode ? { about: { '@id': ORDER_CODE_ID } } : {}),
+    })
   }
+  if (meta.softwareSourceCode) {
+    graph.push({
+      '@type': 'SoftwareSourceCode',
+      '@id': ORDER_CODE_ID,
+      name: 'order-service',
+      url: 'https://github.com/Officialsayp/zolotoy-dev-backend',
+      codeRepository: 'https://github.com/Officialsayp/zolotoy-dev-backend',
+      programmingLanguage: 'Go',
+      author,
+      isPartOf: { '@id': PROJECT_ID },
+      description:
+        locale === 'ru'
+          ? 'Go HTTP-сервис заказов в разработке (POST /orders, GET /orders/{id}), веха Service Layer: валидация и границы сервиса, пока без персистентности.'
+          : 'In-development Go order HTTP service (POST /orders, GET /orders/{id}) at the Service Layer milestone: validation and service boundaries, no persistence yet.',
+    })
+  }
+  return { '@context': 'https://schema.org', '@graph': graph }
 }
 
 function buildHead(routeId, locale, canonicalPath, alternates) {
@@ -269,10 +307,7 @@ function buildHead(routeId, locale, canonicalPath, alternates) {
   const url = SITE + (canonicalPath === '/' ? '/' : canonicalPath)
   const title = escapeHtml(meta.title)
   const description = escapeHtml(meta.description)
-  const jsonLd =
-    meta.ogType === 'website'
-      ? meta.jsonLd
-      : caseStudyJsonLd(routeId, locale, url)
+  const jsonLd = portfolioJsonLd(routeId, locale, url)
 
   const parts = [
     // Pre-paint theme restore (must match THEME_STORAGE_KEY in
@@ -286,6 +321,8 @@ function buildHead(routeId, locale, canonicalPath, alternates) {
     `<meta name="description" content="${description}" />`,
     `<meta name="robots" content="index,follow" />`,
     `<link rel="canonical" href="${url}" />`,
+    `<link rel="alternate" type="text/markdown" href="${SITE + markdownPath(canonicalPath)}" />`,
+    `<link rel="describedby" href="${SITE}/llms.txt" />`,
     ...alternates,
     `<meta property="og:type" content="${meta.ogType}" />`,
     `<meta property="og:site_name" content="zolotoy.dev" />`,
@@ -304,27 +341,7 @@ function buildHead(routeId, locale, canonicalPath, alternates) {
     `<meta name="twitter:image:alt" content="${escapeHtml(OG_IMAGE.alt[locale])}" />`,
   ]
 
-  if (jsonLd) parts.push(jsonLdScript(jsonLd))
-
-  // SoftwareSourceCode only when actual service source exists (Order); it is
-  // language-independent, emitted for both locales.
-  if (meta.softwareSourceCode) {
-    parts.push(
-      jsonLdScript({
-        '@context': 'https://schema.org',
-        '@type': 'SoftwareSourceCode',
-        name: 'order-service',
-        url: 'https://github.com/Officialsayp/zolotoy-dev-backend',
-        codeRepository: 'https://github.com/Officialsayp/zolotoy-dev-backend',
-        programmingLanguage: 'Go',
-        author: { '@id': 'https://maxzolotoy.com/#maxim-zolotoy' },
-        description:
-          locale === 'ru'
-            ? 'Go HTTP-сервис заказов в разработке (POST /orders, GET /orders/{id}), веха Service Layer: валидация и границы сервиса, пока без персистентности.'
-            : 'In-development Go order HTTP service (POST /orders, GET /orders/{id}) at the Service Layer milestone: validation and service boundaries, no persistence yet.',
-      }),
-    )
-  }
+  parts.push(jsonLdScript(jsonLd))
 
   return parts
 }
@@ -356,6 +373,7 @@ async function main() {
   }
 
   const pairs = pathPairs()
+  const machinePages = []
 
   for (const path of publicRoutePaths()) {
     const rendered = await renderPublicPage(path)
@@ -392,8 +410,13 @@ async function main() {
     )
     mkdirSync(dirname(outFile), { recursive: true })
     writeFileSync(outFile, html)
+    writeFileSync(join(dirname(outFile), 'index.md'), renderMarkdown(rendered.html, SITE + route, rendered.locale))
+    const meta = ROUTE_META[rendered.routeId][rendered.locale]
+    machinePages.push({ path: route, locale: rendered.locale, title: meta.title, description: meta.description })
     console.log(`prerender: ${path} → ${outFile.replace(root + '/', '')}`)
   }
+
+  writeFileSync(join(distDir, 'llms.txt'), renderLlmsTxt(machinePages))
 
   // Static noindex 404 document (English; unknown paths have no locale).
   const notFoundHtml = `<!doctype html>

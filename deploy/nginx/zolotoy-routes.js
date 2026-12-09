@@ -145,7 +145,13 @@ function dispatch(r) {
     else if (normalized === '/404' || normalized === '/ru/404') actual += '.html';
     if (!actual.endsWith('/') && file(root, actual)) {
         r.variables.zd_file = actual;
-        r.internalRedirect(actual === '/sitemap.xml' ? '@zd_sitemap' : '@zd_static');
+        const markdownPage = actual.endsWith('/index.md') ? actual.slice(0, -'index.md'.length) : '';
+        if (PUBLIC.indexOf(markdownPage) !== -1 || PUBLIC.map(p => '/ru' + p).indexOf(markdownPage) !== -1) {
+            r.variables.zd_canonical = markdownPage;
+            r.internalRedirect('@zd_markdown');
+        } else {
+            r.internalRedirect(actual === '/sitemap.xml' ? '@zd_sitemap' : '@zd_static');
+        }
     } else {
         r.variables.zd_file = normalized === '/ru' || normalized.indexOf('/ru/') === 0 ? '/ru/404.html' : '/404.html';
         r.internalRedirect('@zd_notfound');
@@ -160,6 +166,9 @@ function assetError(r) {
 }
 
 function headers(r) {
+    if (r.variables.zd_canonical && (r.status === 200 || r.status === 304)) {
+        r.headersOut.Link = '<https://zolotoy.dev' + r.variables.zd_canonical + '>; rel="canonical"';
+    }
     if (r.status === 416) r.headersOut['X-Content-Type-Options'] = 'nosniff';
     const pairs = [['Cache-Control', 'zd_cache'], ['X-Robots-Tag', 'zd_robots'], ['Vary', 'zd_vary']];
     for (let i = 0; i < pairs.length; i++) {

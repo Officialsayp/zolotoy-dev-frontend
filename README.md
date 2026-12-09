@@ -27,6 +27,13 @@ The frontend is one repository and one deployable build with two distinct layers
 - **Technical SEO:** indexable public pages, canonical/`hreflang` metadata, Open Graph, JSON-LD, and a sitemap; demo routes remain `noindex`.
 - **Fail-closed demo networking:** an unhandled request to a configured service origin in mock mode returns `501 MOCK_UNHANDLED_REQUEST` instead of reaching a real backend.
 
+### Machine-readable portfolio
+
+- [llms.txt](https://zolotoy.dev/llms.txt) indexes the twelve public English/Russian Markdown documents, automatically generated from the same prerendered main content as the canonical HTML.
+- Each public page advertises its Markdown alternative at `index.md` and the index. The Markdown HTTP response declares the corresponding HTML canonical; the sitemap remains HTML-only. No demo or 404 Markdown is generated.
+- The Person identifier and public profile links match [maxzolotoy.com](https://maxzolotoy.com/); the sites remain separate WebSite entities. The convention is optional and does not guarantee rankings or AI citations.
+- Nginx must serve `text/markdown`; the content release does not install host configuration. See [deployment notes](docs/deployment/NGINX.md).
+
 ### Technology and architecture
 
 Vue 3, TypeScript (strict), Vite, Vue Router, TanStack Vue Query, Pinia, native `fetch`, and MSW power the frontend. Vite SSR prerenders public pages **at build time**; there is no production runtime SSR. Vitest, Vue Test Utils, Playwright, ESLint, and Prettier provide verification.
@@ -112,6 +119,13 @@ Frontend находится в одном репозитории и собира
 - **Два языка и доступность:** независимо сформированные страницы EN/RU, управление с клавиатуры, сохранение языка и темы, адаптивная вёрстка.
 - **Техническое SEO:** индексируемые страницы, canonical, `hreflang`, Open Graph, JSON-LD и sitemap; страницы демо имеют `noindex`.
 - **Изоляция моков:** необработанный запрос к настроенному backend-origin в режиме mock завершается ответом `501 MOCK_UNHANDLED_REQUEST` и не попадает в реальный сервис.
+
+### Машиночитаемые версии
+
+- [llms.txt](https://zolotoy.dev/llms.txt) содержит каталог 12 английских и русских Markdown-документов, автоматически сформированных из того же пререндеренного основного содержимого, что и HTML.
+- Каждая публичная страница ссылается на свою альтернативу `index.md` и индекс. HTTP-заголовок Markdown указывает на канонический HTML; карта сайта остаётся только для HTML. Демо и 404 не получают Markdown-версий.
+- Идентификатор Person и публичные профили согласованы с [maxzolotoy.com](https://maxzolotoy.com/), а сайты остаются отдельными WebSite. Формат не гарантирует позиции или цитирование ИИ.
+- Nginx должен отдавать `text/markdown`; деплой контента не устанавливает конфиг хоста. См. [инструкции](docs/deployment/NGINX.md).
 
 ### Технологии и архитектура
 

@@ -176,6 +176,18 @@ export default {
       return new Response('Not found', { status: 404, headers: noindexHeaders() })
     }
 
+    // Serve only the explicit public Markdown alternatives; normal HTML does
+    // not negotiate on Accept and the demo remains unchanged.
+    const markdownPage = pathname.endsWith('/index.md') ? pathname.slice(0, -'index.md'.length) : ''
+    if (PUBLIC_PATHS.has(markdownPage)) {
+      const asset = await env.ASSETS.fetch(request)
+      if (asset.status !== 200 && asset.status !== 304) return asset
+      const headers = new Headers(asset.headers)
+      if (asset.status === 200) headers.set('Content-Type', 'text/markdown; charset=utf-8')
+      headers.set('Link', '<https://zolotoy.dev' + markdownPage + '>; rel="canonical"')
+      return new Response(asset.body, { status: asset.status, headers })
+    }
+
     // 3. Public document canonicalization. html_handling handles trailing
     // slashes natively; here we only normalize explicit /index.html aliases
     // to avoid duplicate-content canonical URLs.

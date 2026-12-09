@@ -87,7 +87,7 @@ function mime(value) {
 function assetMime(path) {
   return {
     '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-    '.txt': 'text/plain', '.xml': 'application/xml', '.svg': 'image/svg+xml',
+    '.txt': 'text/plain', '.md': 'text/markdown', '.xml': 'application/xml', '.svg': 'image/svg+xml',
     '.png': 'image/png', '.ico': 'image/vnd.microsoft.icon',
   }[extname(path)]
 }
@@ -251,6 +251,10 @@ async function runCase(test, servers) {
       // ASSETS repeats it; both preserve the cached representation's MIME.
       if (test.mime !== undefined && test.status !== 304) assert.equal(mime(response.headers['content-type']), test.mime, `${name} MIME`)
       assert(response.body.equals(body), `${name} response differs from the expected built file/body`)
+      if (test.bodyFile?.endsWith('index.md') && (test.status === 200 || test.status === 304)) {
+        const canonical = 'https://zolotoy.dev/' + test.bodyFile.slice(0, -'index.md'.length)
+        assert.equal(response.headers.link, '<' + canonical + '>; rel="canonical"', `${name} Markdown canonical`)
+      }
     }
     if (test.status !== 304) assert.equal(mime(caddy.headers['content-type']), mime(worker.headers['content-type']), 'MIME equivalence')
     assert.equal(caddy.headers['x-robots-tag'], 'noindex,nofollow', 'Every staging response must forbid indexing')

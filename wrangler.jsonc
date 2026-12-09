@@ -18,7 +18,19 @@
       "/notifications",
       "/notifications/*",
       "/shortener",
-      "/shortener/*"
+      "/shortener/*",
+      "/index.md",
+      "/ru/index.md",
+      "/architecture/index.md",
+      "/ru/architecture/index.md",
+      "/services/order/index.md",
+      "/ru/services/order/index.md",
+      "/services/auth/index.md",
+      "/ru/services/auth/index.md",
+      "/services/notification/index.md",
+      "/ru/services/notification/index.md",
+      "/services/url-shortener/index.md",
+      "/ru/services/url-shortener/index.md"
     ]
   }
 }
