@@ -29,6 +29,10 @@ This pipeline is independent of the legacy staging user `zolotoydeploy` (retirem
 - First approved rollout: use Actions → **verify** → Run workflow on `main`;
   check `publish_production`, after setting the enable variable.
 - Reusable workflow: `.github/workflows/deploy-selectel-production.yml`.
+  The caller passes only the four named deployment secrets, not `secrets: inherit`.
+  The deploy job uses `selectel-production` environment secrets, which take
+  precedence over passed values. Keep deployment branch policy restricted to
+  `main`; the deploy script rejects missing or invalid required configuration.
 - `verify` builds the checked SHA using `VITE_API_MODE=mock` and
   `VITE_DEPLOY_ENV=production`; it tests and packages that exact build using
   `package-release.py`. The deployment job downloads the same run's immutable
