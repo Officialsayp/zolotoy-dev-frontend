@@ -159,4 +159,9 @@ jobs:
       release_id: ${{ needs.verify.outputs.release_id }}
       artifact_id: ${{ needs.verify.outputs.artifact_id }}
       archive_sha256: ${{ needs.verify.outputs.archive_sha256 }}
-    secrets: inherit
+    # Pass only the declared deployment secrets; environment values take precedence.
+    secrets:
+      VPS_PRODUCTION_HOST: ${{ secrets.VPS_PRODUCTION_HOST }}
+      VPS_PRODUCTION_USER: ${{ secrets.VPS_PRODUCTION_USER }}
+      VPS_PRODUCTION_SSH_KEY: ${{ secrets.VPS_PRODUCTION_SSH_KEY }}
+      VPS_PRODUCTION_KNOWN_HOSTS: ${{ secrets.VPS_PRODUCTION_KNOWN_HOSTS }}

@@ -16,6 +16,16 @@ on:
         type: string
         required: true
 
+    secrets:
+      VPS_PRODUCTION_HOST:
+        required: true
+      VPS_PRODUCTION_USER:
+        required: true
+      VPS_PRODUCTION_SSH_KEY:
+        required: true
+      VPS_PRODUCTION_KNOWN_HOSTS:
+        required: true
+
 permissions:
   contents: read
 
