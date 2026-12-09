@@ -22,7 +22,9 @@ jobs:
     uses: ./.github/workflows/verify-nginx.yml
 
   verify:
-    runs-on: ubuntu-latest
+    # Use a supported explicit runner OS: ubuntu-latest image drift broke
+    # Playwright's APT font dependencies on the 20261207.23.1 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       VITE_API_MODE: mock
