@@ -12,8 +12,8 @@ on:
         required: true
         default: false
 
-# Least privilege: checkout only needs read access to contents; the Node cache
-# and artifact upload use the runner's runtime token, not the GitHub token.
+# Default to read-only checkout. Only jobs downloading artifacts use
+# actions: read for current-run REST lookup.
 permissions:
   contents: read
 
@@ -22,6 +22,9 @@ jobs:
     uses: ./.github/workflows/verify-nginx.yml
 
   verify:
+    permissions:
+      contents: read
+      actions: read
     # Use a supported explicit runner OS: ubuntu-latest image drift broke
     # Playwright's APT font dependencies on the 20261207.23.1 image.
     runs-on: ubuntu-24.04
@@ -31,6 +34,8 @@ jobs:
       VITE_DEPLOY_ENV: production
     outputs:
       release_id: ${{ steps.package.outputs.release_id }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      archive_sha256: ${{ steps.package.outputs.archive_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,8 +96,10 @@ jobs:
             --dist dist --release "$RELEASE_ID" \
             --output "$RUNNER_TEMP/zolotoy-dev-production.tar.gz"
           printf 'release_id=%s\n' "$RELEASE_ID" >> "$GITHUB_OUTPUT"
+          printf 'archive_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/zolotoy-dev-production.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Retain the verified production archive
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selectel-production-${{ steps.package.outputs.release_id }}
@@ -106,7 +113,11 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: selectel-production-${{ steps.package.outputs.release_id }}
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/selectel-production-handoff-test
           digest-mismatch: error
 
@@ -127,6 +138,9 @@ jobs:
   deploy-production:
     name: Selectel production (after verify)
     needs: [verify, nginx-profile]
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.ref == 'refs/heads/main' &&
       vars.SELECTEL_PRODUCTION_DEPLOY_ENABLED == 'true' &&
@@ -135,4 +149,6 @@ jobs:
     uses: ./.github/workflows/deploy-selectel-production.yml
     with:
       release_id: ${{ needs.verify.outputs.release_id }}
+      artifact_id: ${{ needs.verify.outputs.artifact_id }}
+      archive_sha256: ${{ needs.verify.outputs.archive_sha256 }}
     secrets: inherit
