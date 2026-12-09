@@ -19,49 +19,34 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Record existing npm audit findings
+      # Baseline audit evidence: run 48406421819 found ws GHSA-37g9-w4hg-h9qr,
+      # with two propagated findings in miniflare and wrangler.
+      # Use the upstream fixed dependency chain, not overrides of its exact pins.
+      - name: Resolve official fixed Wrangler and update ws within existing ranges
         run: |
-          # Audit the unchanged main manifest and lockfile, independently of
-          # the candidate overrides (npm validates them before audit).
-          mkdir -p "$RUNNER_TEMP/audit-baseline"
-          node --input-type=module <<'JS'
-          import fs from 'node:fs'
-          const p=JSON.parse(fs.readFileSync('package.json','utf8'))
-          delete p.overrides.jsdom
-          delete p.overrides['miniflare@5.20261023.3-beta']
-          const dir=process.env.RUNNER_TEMP+'/audit-baseline'
-          fs.writeFileSync(dir+'/package.json',JSON.stringify(p,null,2)+'\n')
-          fs.copyFileSync('package-lock.json',dir+'/package-lock.json')
-          JS
-          (cd "$RUNNER_TEMP/audit-baseline" && npm audit --json > "$RUNNER_TEMP/audit-before.json") || true
-          node --input-type=module <<'JS'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/audit-before.json','utf8'))
-          assert(!a.error && a.vulnerabilities && a.metadata,'Invalid audit response')
-          console.log('Baseline:',JSON.stringify(a.metadata.vulnerabilities))
-          for(const [name,v] of Object.entries(a.vulnerabilities)){
-            console.log(name,JSON.stringify({severity:v.severity,range:v.range,nodes:v.nodes,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range,severity:x.severity})}))
-          }
-          JS
-      - name: Resolve patched ws without modifying runtime dependencies
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm install --save-dev --save-prefix="^" wrangler@4.172.1 --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm update ws --package-lock-only --ignore-scripts --no-audit --no-fund
           node --input-type=module <<'JS'
           import fs from 'node:fs'
           import {execFileSync} from 'node:child_process'
           import assert from 'node:assert/strict'
           const before=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8'})).packages
           const after=JSON.parse(fs.readFileSync('package-lock.json','utf8')).packages
+          const root=structuredClone(before[''])
+          root.devDependencies.wrangler='^4.172.1'
+          assert.deepEqual(after[''],root,'Unexpected direct dependency change')
           for(const k of new Set([...Object.keys(before),...Object.keys(after)])){
-            if(JSON.stringify(before[k])===JSON.stringify(after[k])) continue
-            assert(k && k.endsWith('/ws') && (!before[k] || before[k].dev===true) && (!after[k] || after[k].dev===true),'Unexpected lockfile change: '+k)
+            if(!k || JSON.stringify(before[k])===JSON.stringify(after[k])) continue
+            assert((!before[k] || before[k].dev===true) && (!after[k] || after[k].dev===true),'Non-dev lockfile change: '+k)
             console.log('Changed:',k,before[k]?.version??'-','->',after[k]?.version??'-')
           }
+          assert.equal(after['node_modules/wrangler'].version,'4.172.1')
+          assert.equal(after['node_modules/miniflare'].version,'5.20261207.1')
           const ws=Object.entries(after).filter(([k])=>k.endsWith('/ws'))
           assert(ws.length>0)
           for(const [k,v] of ws) assert.equal(v.version,'8.23.1',k)
           JS
+          git diff --exit-code -- package.json
           git diff --check
           sha256sum package-lock.json
           echo LOCKFILE_DIFF_BEGIN
