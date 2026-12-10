@@ -80,7 +80,7 @@ export async function startCaddy({ port, dist = resolve(root, 'dist'), tls = fal
   if (process.env.E2E_CSP_CANDIDATE === '1') {
     const marker = `\n\troot * ${dist}\n`
     if (local.split(marker).length !== 2) throw new Error('Expected exactly one CSP fixture server')
-    local = local.replace(marker, marker + `\theader Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-SyHEn2yHawF4vHPT/oxYz+ZaJmQxBNs3276GOhXFh0Q='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'"\n`)
+    local = local.replace(marker, marker + `\theader Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-SyHEn2yHawF4vHPT/oxYz+ZaJmQxBNs3276GOhXFh0Q='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://order-api.zolotoy.dev https://auth-api.zolotoy.dev https://notification-api.zolotoy.dev https://shortener-api.zolotoy.dev; worker-src 'self'; frame-src 'none'"\n`)
   }
   const config = join(state, 'Caddyfile')
   await writeFile(config, `{\n admin off\n auto_https ${tls ? 'disable_redirects' : 'off'}\n persist_config off\n skip_install_trust\n storage file_system {\n  root ${state}/data\n }\n}\n${local}`)

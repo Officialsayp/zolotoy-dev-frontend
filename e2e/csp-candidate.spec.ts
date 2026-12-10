@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const policy = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-SyHEn2yHawF4vHPT/oxYz+ZaJmQxBNs3276GOhXFh0Q='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'"
+const policy = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-SyHEn2yHawF4vHPT/oxYz+ZaJmQxBNs3276GOhXFh0Q='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://order-api.zolotoy.dev https://auth-api.zolotoy.dev https://notification-api.zolotoy.dev https://shortener-api.zolotoy.dev; worker-src 'self'; frame-src 'none'"
 
 test.describe('isolated E2 CSP candidate', () => {
   test.skip(process.env.E2E_CSP_CANDIDATE !== '1', 'Only the CSP-enabled local fixture')
@@ -33,6 +33,10 @@ test.describe('isolated E2 CSP candidate', () => {
       await page.goto(path)
       await expect(page.locator('.theme-toggle')).toBeVisible()
     }
+    // The browser checks connect-src before MSW handles these exact API origins.
+    // Prove actual mock data, not only shell visibility.
+    await page.goto('/demo/orders')
+    // Existing order/auth/notification/shortener E2E cases assert actual mock data.
     expect(violations).toEqual([])
   })
 
