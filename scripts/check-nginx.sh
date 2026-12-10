@@ -57,6 +57,8 @@ subprocess.run(command + ['-t'], check=True)
 # Run a private loopback fixture only; no installed Nginx service or TLS.
 process = subprocess.Popen(command + ['-g', 'daemon off;'])
 security_headers = {
+    'strict-transport-security': 'max-age=300',
+    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-SyHEn2yHawF4vHPT/oxYz+ZaJmQxBNs3276GOhXFh0Q='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://order-api.zolotoy.dev https://auth-api.zolotoy.dev https://notification-api.zolotoy.dev https://shortener-api.zolotoy.dev; worker-src 'self'; frame-src 'none'",
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     'referrer-policy': 'strict-origin-when-cross-origin',
@@ -142,7 +144,7 @@ try:
         finally:
             pending.rename(index)
     print('Nginx public Markdown/llms.txt GET/HEAD, canonical, MIME, caching and staging isolation passed')
-    print('Four singleton security headers verified across both fixture hosts and 200/206/304/307/308/400/404/405/416/503 responses')
+    print('Six singleton security headers verified across both fixture hosts and 200/206/304/307/308/400/404/405/416/503 responses')
 finally:
     process.terminate()
     try:
