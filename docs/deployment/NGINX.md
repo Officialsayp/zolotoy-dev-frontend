@@ -59,3 +59,29 @@ curl -fsSI -H 'Accept: text/markdown' https://zolotoy.dev/ru/
 ```
 
 Expect 200 and text/plain for llms.txt; text/markdown with charset and the locale-specific canonical Link for Markdown; text/html for canonical HTML even when the request prefers Markdown. The isolated staging-host fixture must remain noindex,nofollow; it does not require public DNS. Confirm all 12 Markdown documents and their exact contents, missing resource 404s, and unchanged /_health, /_release, demo and sitemap before declaring the audit findings resolved.
+
+## Baseline security response headers (C3)
+
+The production HTTPS Nginx profile sets exactly one value for each of
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin` and
+`Permissions-Policy: camera=(), microphone=(), geolocation=()` using the
+existing headers-more module at server scope. This covers public documents,
+assets, demo/MSW, operational endpoints, redirects and native/njs error
+responses in the included HTTPS server, including 304 and 416. The previous
+416-only njs nosniff assignment is removed. No CSP, HSTS, CORS or HTTP wrapper
+change is introduced. Frame embedding of the site is intentionally denied;
+same-origin demo routing and MSW remain supported.
+
+The Worker and historical Caddy profile remain routing/body/MIME/cache
+reference fixtures; these four production-origin hardening headers are an
+intentional additional Nginx policy, not a change to the reference routing
+contract or a reason to reactivate staging. Isolated Nginx tests assert raw
+header cardinality and values, GET/HEAD Markdown, redirect, error, conditional,
+range, health, release and demo worker behavior. Existing Worker/Caddy E2E and
+differential checks must still pass.
+
+As above, validate the reviewed two-file profile in an isolated fixture and
+on the real wrapper, install together with a root-only backup and automatic
+rollback, verify exact bytes and all live routes, and only then merge the PR.
+The content deployment does not install these files.

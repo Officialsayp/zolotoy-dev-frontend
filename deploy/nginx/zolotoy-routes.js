@@ -169,7 +169,6 @@ function headers(r) {
     if (r.variables.zd_canonical && (r.status === 200 || r.status === 304)) {
         r.headersOut.Link = '<https://zolotoy.dev' + r.variables.zd_canonical + '>; rel="canonical"';
     }
-    if (r.status === 416) r.headersOut['X-Content-Type-Options'] = 'nosniff';
     const pairs = [['Cache-Control', 'zd_cache'], ['X-Robots-Tag', 'zd_robots'], ['Vary', 'zd_vary']];
     for (let i = 0; i < pairs.length; i++) {
         const pair = pairs[i];

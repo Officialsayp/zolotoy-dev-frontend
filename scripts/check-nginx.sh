@@ -24,6 +24,10 @@ scratch.chmod(0o755)
 (scratch / 'index.html').write_text('<html>canonical HTML</html>')
 (scratch / '404.html').write_text('<html>404</html>')
 (scratch / 'llms.txt').write_text('# Test index\n')
+(scratch / 'release-id.txt').write_text('fixture-release\n')
+(scratch / 'demo').mkdir()
+(scratch / 'demo' / 'index.html').write_text('<html>demo HTML</html>')
+(scratch / 'demo' / 'mockServiceWorker.js').write_text('/* synthetic worker */')
 public = ('/', '/architecture/', '/services/order/', '/services/auth/', '/services/notification/', '/services/url-shortener/')
 paths = [prefix + path for path in public for prefix in ('', '/ru')]
 for path in paths:
@@ -52,12 +56,22 @@ command = ['nginx', '-p', str(scratch) + '/', '-c', str(scratch / 'nginx.conf')]
 subprocess.run(command + ['-t'], check=True)
 # Run a private loopback fixture only; no installed Nginx service or TLS.
 process = subprocess.Popen(command + ['-g', 'daemon off;'])
+security_headers = {
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+}
 def get(path, host='zolotoy.dev', method='GET', headers=None):
     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
     try:
         connection.request(method, path, headers={'Host': host, **(headers or {})})
         response = connection.getresponse()
-        return response.status, {key.lower(): value for key, value in response.getheaders()}, response.read()
+        raw_headers = response.getheaders()
+        for name, value in security_headers.items():
+            actual = [v for k, v in raw_headers if k.lower() == name]
+            assert actual == [value], (host, method, path, response.status, name, actual)
+        return response.status, {key.lower(): value for key, value in raw_headers}, response.read()
     finally:
         connection.close()
 try:
@@ -89,7 +103,46 @@ try:
         for path in ('/missing/index.md', '/ru/missing/index.md', '/demo/index.md'):
             status, headers, _ = get(path, host)
             assert status == 404 and 'link' not in headers, (path, status, headers)
+        # Exercise header inheritance through native/static and njs responses.
+        status, headers, body = get('/_health', host)
+        assert status == 200 and body == b'ok' and headers['cache-control'] == 'no-store'
+        status, headers, body = get('/_release', host)
+        assert status == 200 and body == b'fixture-release\n' and headers['cache-control'] == 'no-store'
+        status, headers, body = get('/_release', host, headers={'Range': 'bytes=0-6'})
+        assert status == 206 and body == b'fixture', (status, headers, body)
+        status, headers, _ = get('/_release', host, headers={'Range': 'bytes=9999-'})
+        assert status == 416 and 'cache-control' not in headers, (status, headers)
+        status, headers, body = get('/', host)
+        assert status == 200 and headers.get('etag')
+        status, headers, body = get('/', host, headers={'If-None-Match': headers['etag']})
+        assert status == 304 and body == b'', (status, headers, body)
+        status, headers, _ = get('/architecture', host)
+        assert status == 307 and headers['location'] == '/architecture/'
+        status, headers, _ = get('/demo', host)
+        assert status == 308 and headers['location'].endswith('/demo/')
+        for path, expected in (('/demo/', b'<html>demo HTML</html>'),
+                               ('/demo/orders/123', b'<html>demo HTML</html>'),
+                               ('/demo/mockServiceWorker.js', b'/* synthetic worker */')):
+            status, headers, body = get(path, host)
+            assert status == 200 and body == expected, (path, status, body)
+        for path in ('/', '/demo/orders/123'):
+            status, _, _ = get(path, host, 'POST')
+            assert status == 405, (path, status)
+        # Native Nginx error before njs dispatch: an invalid Host.
+        status, _, _ = get('/', host='bad host')
+        assert status == 400
+        # A pending site is a synthetic fixture only, not a live release mutation.
+        index = scratch / 'index.html'
+        pending = scratch / 'index.pending'
+        index.rename(pending)
+        try:
+            status, headers, body = get('/', host)
+            assert status == 503 and body == b'Frontend deployment pending'
+            assert headers['cache-control'] == 'no-store'
+        finally:
+            pending.rename(index)
     print('Nginx public Markdown/llms.txt GET/HEAD, canonical, MIME, caching and staging isolation passed')
+    print('Four singleton security headers verified across both fixture hosts and 200/206/304/307/308/400/404/405/416/503 responses')
 finally:
     process.terminate()
     try:
