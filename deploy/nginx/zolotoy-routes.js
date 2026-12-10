@@ -150,7 +150,12 @@ function dispatch(r) {
             r.variables.zd_canonical = markdownPage;
             r.internalRedirect('@zd_markdown');
         } else {
-            r.internalRedirect(actual === '/sitemap.xml' ? '@zd_sitemap' : '@zd_static');
+            // Match Vite content-hashed asset names only; leave HTML, MSW and other paths unchanged.
+            if (/^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8,}\.(?:js|css)$/.test(actual)) {
+                r.internalRedirect('@zd_compressed_asset');
+            } else {
+                r.internalRedirect(actual === '/sitemap.xml' ? '@zd_sitemap' : '@zd_static');
+            }
         }
     } else {
         r.variables.zd_file = normalized === '/ru' || normalized.indexOf('/ru/') === 0 ? '/ru/404.html' : '/404.html';
