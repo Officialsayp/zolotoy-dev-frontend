@@ -9,6 +9,7 @@ python3 - "$repo_root" "$scratch" <<'PY'
 from pathlib import Path
 import sys
 import http.client
+import gzip
 import socket
 import subprocess
 import time
@@ -27,7 +28,20 @@ scratch.chmod(0o755)
 (scratch / 'release-id.txt').write_text('fixture-release\n')
 (scratch / 'demo').mkdir()
 (scratch / 'demo' / 'index.html').write_text('<html>demo HTML</html>')
-(scratch / 'demo' / 'mockServiceWorker.js').write_text('/* synthetic worker */')
+worker_body = b'/* synthetic worker */\n' * 100
+(scratch / 'demo' / 'mockServiceWorker.js').write_bytes(worker_body)
+(scratch / 'assets').mkdir()
+js_body = b'const fixture = "static asset";\n' * 100
+css_body = b'.fixture { color: black; }\n' * 100
+html_body = b'<html>' + b'<p>static HTML</p>' * 100 + b'</html>'
+for name, body in (
+    ('app-AbCd1234.js', js_body),
+    ('style-EfGh5678.css', css_body),
+    ('small-IjKl9012.js', b'/* small */'),
+    ('unhashed.js', js_body),
+):
+    (scratch / 'assets' / name).write_bytes(body)
+(scratch / 'compression-fixture.html').write_bytes(html_body)
 public = ('/', '/architecture/', '/services/order/', '/services/auth/', '/services/notification/', '/services/url-shortener/')
 paths = [prefix + path for path in public for prefix in ('', '/ru')]
 for path in paths:
@@ -43,6 +57,11 @@ error_log stderr;
 events {{}}
 http {{
     access_log off;
+    client_body_temp_path {scratch}/client_body;
+    proxy_temp_path {scratch}/proxy;
+    fastcgi_temp_path {scratch}/fastcgi;
+    uwsgi_temp_path {scratch}/uwsgi;
+    scgi_temp_path {scratch}/scgi;
     include /etc/nginx/mime.types;
     server {{
         listen 127.0.0.1:{port};
@@ -70,6 +89,8 @@ def get(path, host='zolotoy.dev', method='GET', headers=None):
         connection.request(method, path, headers={'Host': host, **(headers or {})})
         response = connection.getresponse()
         raw_headers = response.getheaders()
+        for name in ('vary', 'content-encoding'):
+            assert sum(k.lower() == name for k, _ in raw_headers) <= 1, (host, method, path, name)
         for name, value in security_headers.items():
             actual = [v for k, v in raw_headers if k.lower() == name]
             assert actual == [value], (host, method, path, response.status, name, actual)
@@ -124,9 +145,41 @@ try:
         assert status == 308 and headers['location'].endswith('/demo/')
         for path, expected in (('/demo/', b'<html>demo HTML</html>'),
                                ('/demo/orders/123', b'<html>demo HTML</html>'),
-                               ('/demo/mockServiceWorker.js', b'/* synthetic worker */')):
+                               ('/demo/mockServiceWorker.js', worker_body)):
             status, headers, body = get(path, host)
             assert status == 200 and body == expected, (path, status, body)
+        # F4: representation-only change for content-hashed public JS/CSS.
+        for path, expected in (('/assets/app-AbCd1234.js', js_body),
+                               ('/assets/style-EfGh5678.css', css_body)):
+            status, identity, body = get(path, host, headers={'Accept-Encoding': 'identity'})
+            assert status == 200 and body == expected and 'content-encoding' not in identity
+            status, compressed, body = get(path, host, headers={'Accept-Encoding': 'gzip'})
+            assert status == 200 and compressed['content-encoding'] == 'gzip'
+            assert gzip.decompress(body) == expected and len(body) < len(expected)
+            for name in ('cache-control', 'content-type', 'vary', 'x-robots-tag'):
+                assert identity.get(name) == compressed.get(name), (path, name)
+            assert compressed['cache-control'] == 'public, max-age=0, must-revalidate'
+            assert compressed['vary'].lower() == 'accept-encoding'
+            status, _, body = get(path, host, 'HEAD', {'Accept-Encoding': 'gzip'})
+            assert status == 200 and body == b''
+            status, _, body = get(path, host, headers={
+                'Accept-Encoding': 'gzip', 'If-None-Match': compressed['etag'],
+            })
+            assert status == 304 and body == b''
+            status, headers, body = get(path, host, headers={'Accept-Encoding': 'gzip;q=0'})
+            assert status == 200 and body == expected and 'content-encoding' not in headers
+        for path, expected in (
+            ('/assets/small-IjKl9012.js', b'/* small */'),
+            ('/assets/unhashed.js', js_body),
+            ('/compression-fixture.html', html_body),
+            ('/demo/mockServiceWorker.js', worker_body),
+            ('/llms.txt', b'# Test index\n'),
+        ):
+            status, headers, body = get(path, host, headers={'Accept-Encoding': 'gzip'})
+            assert status == 200 and body == expected and 'content-encoding' not in headers, path
+        status, headers, _ = get('/assets/missing-ZzZz1234.js', host,
+                                 headers={'Accept-Encoding': 'gzip'})
+        assert status == 404 and 'content-encoding' not in headers
         for path in ('/', '/demo/orders/123'):
             status, _, _ = get(path, host, 'POST')
             assert status == 405, (path, status)
@@ -144,6 +197,7 @@ try:
         finally:
             pending.rename(index)
     print('Nginx public Markdown/llms.txt GET/HEAD, canonical, MIME, caching and staging isolation passed')
+    print('F4 hashed JS/CSS compression, identity, q=0, HEAD/304 and excluded paths passed')
     print('Six singleton security headers verified across both fixture hosts and 200/206/304/307/308/400/404/405/416/503 responses')
 finally:
     process.terminate()
