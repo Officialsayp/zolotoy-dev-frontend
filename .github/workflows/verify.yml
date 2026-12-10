@@ -75,6 +75,8 @@ jobs:
         run: npm run check:selectel:tls
 
       - name: E2E desktop and mobile against the exact built Caddy assets
+        env:
+          E2E_CSP_CANDIDATE: '1'
         run: npm run test:e2e:selectel
 
       - name: Production transaction safety tests
