@@ -150,7 +150,7 @@
 
 .portfolio__nav a:hover,
 .portfolio__nav a[aria-current='page'] {
-  color: var(--c-accent);
+  color: var(--c-accent-strong);
   background: var(--c-accent-soft);
 }
 
@@ -195,6 +195,10 @@
   border-bottom: 1px solid var(--c-border);
 }
 
+.portfolio-section > p > a {
+  color: var(--c-accent-strong);
+}
+
 .portfolio-section > h3 {
   font-size: var(--text-lg);
   margin: var(--space-5) 0 var(--space-2);
@@ -217,7 +221,7 @@
 }
 
 .portfolio-hero__subtitle {
-  color: var(--c-accent);
+  color: var(--c-accent-strong);
   font-weight: 650;
   margin: 0 0 var(--space-3);
 }

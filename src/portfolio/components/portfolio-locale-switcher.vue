@@ -71,12 +71,12 @@ const title = computed(() => tr({ en: 'Language', ru: 'Язык' }, props.locale
 }
 
 .locale-switcher__item--active {
-  color: var(--c-accent);
+  color: var(--c-accent-strong);
   background: var(--c-accent-soft);
 }
 
 .locale-switcher__item:not(.locale-switcher__item--active):hover {
-  color: var(--c-accent);
+  color: var(--c-accent-strong);
 }
 
 .locale-switcher__sep {

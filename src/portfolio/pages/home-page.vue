@@ -119,7 +119,7 @@ const copy = computed(() => ({
 }
 
 .home-links a {
-  color: var(--c-accent);
+  color: var(--c-accent-strong);
   font-weight: 600;
 }
 </style>

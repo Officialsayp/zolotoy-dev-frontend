@@ -337,3 +337,65 @@ test.describe('primary button hover regression (section 32)', () => {
     })
   }
 })
+
+
+// F4: check the seven text elements identified by the public Lighthouse
+// color-contrast audit. Use actual computed foreground and alpha-composited
+// ancestor backgrounds, not a hard-coded token or an aggregate score.
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const path of ['/', '/ru/']) {
+    test(`public homepage text contrast ${path} ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.goto(path)
+      const selectors = [
+        '.portfolio__nav a[aria-current="page"]',
+        '.locale-switcher__item--active',
+        '.portfolio-hero__subtitle',
+        '.portfolio-section > p > a',
+        '.home-links > li > a',
+      ].join(', ')
+      const nodes = page.locator(selectors)
+      await expect(nodes).toHaveCount(7)
+      for (const node of await nodes.all()) {
+        await expect(node).toBeVisible()
+        const result = await node.evaluate(element => {
+          type Color = [number, number, number, number]
+          function parse(value: string): Color {
+            const match = value.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/)
+            if (!match) throw new Error(`Unsupported computed color: ${value}`)
+            return [Number(match[1]) / 255, Number(match[2]) / 255,
+              Number(match[3]) / 255, match[4] === undefined ? 1 : Number(match[4])]
+          }
+          function composite(top: Color, bottom: Color): Color {
+            return [top[0] * top[3] + bottom[0] * (1 - top[3]),
+              top[1] * top[3] + bottom[1] * (1 - top[3]),
+              top[2] * top[3] + bottom[2] * (1 - top[3]), 1]
+          }
+          function luminance(color: Color): number {
+            const channels = color.slice(0, 3).map(c =>
+              c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722
+          }
+          const ancestors: Element[] = []
+          for (let node: Element | null = element; node; node = node.parentElement) {
+            ancestors.unshift(node)
+          }
+          let background: Color = [1, 1, 1, 1]
+          for (const node of ancestors) {
+            const css = getComputedStyle(node)
+            if (css.backgroundImage !== 'none' || css.opacity !== '1') {
+              throw new Error('Non-flat background requires a reviewed contrast calculation')
+            }
+            background = composite(parse(css.backgroundColor), background)
+          }
+          const foreground = composite(parse(getComputedStyle(element).color), background)
+          const light = luminance(foreground)
+          const dark = luminance(background)
+          return { text: element.textContent?.trim(), ratio: (Math.max(light, dark) + 0.05) /
+            (Math.min(light, dark) + 0.05) }
+        })
+        expect(result.ratio, `${path} ${colorScheme}: ${result.text}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+}
