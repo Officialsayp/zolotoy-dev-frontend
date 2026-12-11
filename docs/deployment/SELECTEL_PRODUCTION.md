@@ -1,16 +1,23 @@
 # zolotoy.dev: unattended Selectel production deployments
 
+**English** · [Русский](SELECTEL_PRODUCTION.ru.md)
+
 > Caddy/lego installation and TLS recovery details in this historical runbook
-> predate the Nginx migration. Use [NGINX.md](NGINX.md) and the current
-> infrastructure migration report for hosting/TLS operations. The release root,
-> exact-artifact deployment, and application rollback protocol remain applicable.
+> predate the Nginx migration. **Do not execute the historical Caddy/lego or
+> direct root SSH instructions on the current VPS.** The active host uses
+> Nginx and Certbot. For current hosting/TLS operations see [NGINX.md](NGINX.md)
+> and the [operational acceptance index](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md).
+> The release root, exact-artifact deployment and application rollback
+> protocol remain applicable.
+
+**Current TLS/HSTS status (2026-12-12 MSK):** controlled production renewal of all four active HTTPS certificates passed; the standard Certbot timer remains enabled. Unattended natural issuance is a future observation. Live HSTS stage 1 is `max-age=604800`, without `includeSubDomains` or `preload`. Further increases and final acceptance remain gated in the [infrastructure evidence](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/e2-security-drift.md). No repeat of historical installation or renewal commands is authorized by this document.
 
 The production release root is `/var/www/zolotoy-dev-production/current`.
 
-Certificate renewal on the VPS is a **separate root-owned lego/systemd service**,
+At the historical checkpoint, certificate renewal used a **separate root-owned lego/systemd service**,
 not part of the application release workflow. Read the
-[TLS renewal and recovery runbook](SELECTEL_TLS_RECOVERY.md) before making any
-certificate, Caddy or ACME changes. The archived unit/script copies must be
+[historical TLS renewal and recovery runbook](SELECTEL_TLS_RECOVERY.md) only
+for the old mechanism; use the current infrastructure runbook for actual changes. The archived unit/script copies must be
 compared against installed VPS files before reuse.
 The root-owned baseline observed on 21 Oct 2026 points to
 `releases/prod-20261018T145910Z-8c7625cbd433/site`, containing the old
