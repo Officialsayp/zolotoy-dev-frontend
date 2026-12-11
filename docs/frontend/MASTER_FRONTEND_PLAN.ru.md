@@ -3984,3 +3984,340 @@ Dev dependencies, требуемые master testing/tooling strategy, допус
 Таким образом, real API integration происходит по сервисам по мере доступности, а Prompt 05 проверяет совместную live-ready architecture.
 
 ---
+
+# 26. Риски / TBD / решения по backend-контрактам
+
+Этот раздел сохраняет очередь решений по backend/frontend-контрактам из первого прохода и добавляет риски агентной работы в репозитории. Решения P0 влияют на корректность/безопасность; P1 влияют на интеграцию/качество, но не препятствуют ранней mock-first реализации.
+
+## 26.0 Риски выполнения задач Codex в репозитории
+
+### P0-CX-01 — Существующий репозиторий отличается от плана
+
+Codex должен определить, является ли расхождение:
+
+- намеренной предыдущей реализацией, совместимой с той же архитектурной целью;
+- устаревшей/незавершённой работой;
+- настоящим противоречием мастер-плану.
+
+Не перезаписывать сначала и объяснять потом. Сохранять совместимые соглашения репозитория; выносить на обсуждение/документировать реальные архитектурные противоречия до широких изменений.
+
+### P0-CX-02 — Незакоммиченная работа пользователя
+
+Dirty worktree не является разрешением удалять или нормализовать несвязанные изменения. Codex ограничивает свой patch вокруг существующей работы и сообщает о любом неизбежном пересечении.
+
+### P0-CX-03 — Инструкции репозитория
+
+Изучить применимые `AGENTS.md` / `AGENTS.override.md`. Следовать scoped repository instructions, если они не противоречат более приоритетным требованиям backend MD/master-plan. Никогда не игнорировать test commands или code-style requirements, предоставленные применимыми инструкциями, без объяснения причины.
+
+### P0-CX-04 — Ложные заявления о проверках
+
+Задача не зелёная потому, что код «выглядит корректным». Каждый заявленный успешный lint/typecheck/test/build должен соответствовать реально выполненной успешной команде. Сбои среды необходимо описывать точно.
+
+### P1-CX-05 — Дрейф зависимостей
+
+Задачи сервисов не должны накапливать библиотеки удобства. Новые runtime dependencies требуют явного обоснования относительно существующего стека и раздела 4.
+
+### P1-CX-06 — Преждевременные общие абстракции
+
+Final integration может выделять повторяющиеся паттерны только при стабильной семантике и ясном переиспользовании. Rule of Three предпочтительнее спекулятивных generic components/composables.
+
+## 26.1 Межсервисные решения P0
+
+### P0-CS-01 — Словарь ролей Auth и роли Order
+
+Конфликт:
+
+- Auth core: `user`, `admin`;
+- Order source: buyer плюс `operator/admin` для служебных переходов.
+
+Необходимо решение:
+
+- оставить Auth core неизменным и сопоставить `user -> buyer`, `admin -> service/admin` для интегрированного demo; **рекомендуемая начальная интеграция**;
+- или позже намеренно расширить Auth ролью `operator` как отдельно одобренное изменение backend scope.
+
+Frontend не должен молча выдумывать `operator`.
+
+### P0-CS-02 — Топология browser cookie/CORS/CSRF
+
+Нужны точные решения по:
+
+- refresh cookie name/domain/path;
+- SameSite;
+- Secure/HttpOnly;
+- какой endpoint устанавливает/ротирует/очищает cookie;
+- разрешённые origins;
+- CSRF mechanism;
+- может ли `demo.zolotoy.dev` вообще аутентифицироваться в live Auth.
+
+Рекомендация: mock demo остаётся изолированным; live `zolotoy.dev` использует live API hosts и явный allowlist.
+
+### P0-CS-03 — Согласованность error envelope
+
+Order определяет явный `{error:{code,message,details}}`; остальные MD определяют error concepts/codes, но не единый универсальный HTTP envelope.
+
+Решение:
+
+- стандартизировать все public demo API на совместимом envelope, где разумно; или
+- позволить каждому OpenAPI определять свой envelope и сохранять frontend normalized error adapter по сервисам.
+
+Рекомендация: общий внешний envelope полезен, но это backend API decision, а не то, что frontend должен навязывать молча.
+
+## 26.2 Решения P0 Order
+
+### P0-O-01 — Маршруты fulfillment commands
+
+Источник оставляет открытой форму маршрутов Ship/InDelivery/Delivered.
+
+Рекомендация: явные команды:
+
+```text
+/ship
+/start-delivery
+/mark-delivered
+```
+
+Должны быть приняты в Order OpenAPI/domain implementation до включения live UI.
+
+### P0-O-02 — Самое раннее состояние Pay для `pay_on_receipt_online`
+
+Источник говорит, что оплата может быть немного раньше доставки, если разрешено, но не фиксирует правило.
+
+Рекомендуемая frontend baseline до решения: включать Pay только в `delivered` (и повтор после failed там же).
+
+Backend domain tests должны определить окончательное самое раннее состояние.
+
+### P0-O-03 — Допустимые состояния отмены
+
+`RequestCancellation`/`Cancel` существуют, но источник не перечисляет все разрешённые order/payment combinations.
+
+Нужна таблица состояний в backend/domain docs до окончательной UI action matrix.
+
+### P0-O-04 — Workflow отмены оплаченного заказа/refund
+
+Инвариант источника: отмена оплаченного должна инициировать refund; нельзя немедленно установить refunded без подтверждённой операции.
+
+Нужно решить:
+
+- синхронный fake provider refund result;
+- переходное refund state/event;
+- как Cancel response отражает pending/failed refund;
+- может ли отмена завершаться до подтверждения refund.
+
+Frontend не может выдумать это.
+
+### P0-O-05 — HTTP-статус конфликта
+
+Источник явно допускает два подхода:
+
+- `409` для version/idempotency conflict — рекомендуется для public API;
+- `400` при намеренном следовании ограниченной внутренней конвенции.
+
+Рекомендация: использовать `409` в публичном pet-project и документировать.
+
+### P0-O-06 — DTO list/query/history
+
+Необходимы:
+
+- имена cursor parameters;
+- response envelope;
+- поля Order list item;
+- detail DTO;
+- history entry DTO.
+
+### P0-O-07 — Identity покупателя
+
+Решить, сохраняет ли create API `buyer_id` или получает из Auth principal в integrated production mode. Источник сейчас фиксирует `buyer_id` в запросе, поэтому изменение требует явного пересмотра backend contract.
+
+## 26.3 Решения P0 Auth
+
+### P0-A-01 — Browser login/refresh response
+
+Нужно точное поведение browser OpenAPI:
+
+- поля login body;
+- поля access-token response;
+- ротация refresh через `Set-Cookie`;
+- refresh body/no-body;
+- no-session response;
+- очистка cookie при logout.
+
+### P0-A-02 — Механизм CSRF
+
+Выбрать одну явную политику для cookie-authenticated refresh/logout:
+
+- Origin/Referer validation + SameSite;
+- anti-CSRF token/header;
+- другой документированный эквивалент.
+
+Не откладывать до момента публичной/live работы frontend code.
+
+### P0-A-03 — DTO списка сессий
+
+Нужны безопасные поля и status enum в HTTP response, в том числе:
+
+- предоставляется ли `device_label`;
+- отмечена ли текущая сессия;
+- отображаются ли отозванные сессии;
+- возвращается ли IP prefix.
+
+Рекомендация: возвращать безопасный device label и `is_current`; избегать raw UA parsing во frontend.
+
+### P0-A-04 — Сопоставление публичных ошибок
+
+Нужны точные безопасные codes для:
+
+- invalid credentials;
+- blocked user;
+- session expired;
+- session revoked;
+- refresh reused;
+- email duplicate;
+- rate limited.
+
+`AUTH_REFRESH_REUSE_DETECTED` уже используется в демонстрации проекта и должен стать стабильным безопасным code, если сохранён.
+
+### P0-A-05 — Семантика успешной регистрации
+
+Решить, registration:
+
+- возвращает user и требует login;
+- создаёт сессию автоматически.
+
+Рекомендация для ясности/security demo: register, затем явный login, если backend не выберет иначе.
+
+## 26.4 Решения P0 Notification
+
+### P0-N-01 — Контракт фильтров списка jobs
+
+Frontend source требует фильтры status/channel/event type; HTTP API не называет query params.
+
+Нужно определить:
+
+- `status` single/multi;
+- `channel`;
+- `event_type`;
+- имена cursor/limit;
+- ordering.
+
+### P0-N-02 — Job detail DTO
+
+Нужно определить, возвращает ли `/notifications/{id}`:
+
+- только job;
+- job + attempts;
+- event summary.
+
+Рекомендация: достаточно job + упорядоченные attempts и event ID/link; event details могут оставаться отдельным endpoint.
+
+### P0-N-03 — Event detail DTO
+
+Нужны безопасные event fields, dedupe metadata при необходимости, связанные job references.
+
+Не раскрывать ненужные raw payload secrets/PII.
+
+### P0-N-04 — Переход состояния manual retry
+
+Нужны точные допустимые состояния и response. Core recommendation: только `dead`.
+
+Уточнить, retry:
+
+- сбрасывает ту же job в pending/retry state;
+- создаёт новую возможность attempt;
+- сбрасывает attempt counter или сохраняет history.
+
+History обычно должна сохраняться для операционной объяснимости.
+
+### P0-N-05 — Statistics endpoint
+
+Решение:
+
+- добавить минимальный `/notifications/stats`; или
+- не добавлять in-app global stats и полагаться на Grafana.
+
+Рекомендация: Grafana-only допустим и сохраняет HTTP API небольшим. Добавлять stats только при существенном улучшении публичного demo.
+
+### P0-N-06 — Видимость Kafka DLQ
+
+HTTP endpoint сегодня отсутствует. Core decision: оставить внешним через Kafka UI/Grafana. Не добавлять endpoint только ради симметрии frontend.
+
+## 26.5 Решения P0 Shortener
+
+### P0-S-01 — Management authorization/ownership
+
+Нужно определить:
+
+- authenticated-only management?;
+- значение nullable owner?;
+- разрешён ли anonymous create?;
+- поведение read/mutate чужого owner?;
+- owner выводится из JWT или явного поля?
+
+Рекомендация для live-интеграции zolotoy.dev: authenticated owner для management; public redirect остаётся анонимным.
+
+### P0-S-02 — Link status enum
+
+Нужен точный management enum, представляющий active/disabled/logically deleted/expired semantics. Expired может вычисляться из `expires_at` вместо stored enum; документировать выбранное.
+
+### P0-S-03 — PUT update DTO
+
+Необходимо точно определить, что может меняться:
+
+- destination URL?;
+- expiration?;
+- enabled/disabled status?;
+- optimistic version?;
+- custom alias неизменяем или редактируем?
+
+Frontend не должен реализовывать угаданный универсальный editor.
+
+### P0-S-04 — Analytics response DTO
+
+Нужны total/by-day/referrer/device response и семантика zero/unknown-category.
+
+### P0-S-05 — Политика публичного unavailable redirect
+
+Выбрать `404` или `410` для expired/disabled/deleted. Источник поддерживает privacy-friendly unified behavior как допустимый вариант.
+
+Рекомендация: public unavailable -> `404`; management endpoint показывает точный status.
+
+### P0-S-06 — Хост коротких redirect
+
+`short_url` в API response авторитетен; infrastructure hostname не закреплён в источнике.
+
+Frontend/infrastructure proposal: `s.zolotoy.dev/{code}`.
+
+## 26.6 Решения P1 по deployment/observability
+
+### P1-01 — Health response body и CORS
+
+Маршруты фиксированы, response schema нет. Shell нужны только success/failure; решить, включает ли response version/build metadata.
+
+### P1-02 — Публичные observability links
+
+Решить, что безопасно публично:
+
+- Grafana viewer;
+- Kafka UI;
+- Mailpit;
+- tracing UI.
+
+Не раскрывать admin interfaces или credentials публично лишь потому, что shell поддерживает ссылки.
+
+### P1-03 — Топология mock deployment
+
+Предпочтительно:
+
+- `zolotoy.dev` = live при доступности;
+- `demo.zolotoy.dev` = детерминированная mock-only сборка.
+
+Альтернатива: mode switch внутри одного deployment. Отдельный hostname безопаснее/понятнее, поскольку интервьюер не может случайно спутать fake state с live backend.
+
+### P1-04 — Сохранение темы
+
+Light/dark запланированы через tokens. Для сохранения можно использовать localStorage, поскольку тема нечувствительна. Это ниже по приоритету, чем функциональность сервисов.
+
+### P1-05 — Trace/request ID response headers
+
+Если backend возвращают стандартные request/trace identifiers, решить имена headers и предоставляет ли UI copy/search link.
+
+---
