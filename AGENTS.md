@@ -213,3 +213,7 @@ Codex settings.
 ## Agent-readable public documents
 
 Keep `scripts/machine-content.mjs` and the public prerender in sync. Generate Markdown from the rendered `main#main-content`, not a second manual copy of project claims. Use the existing author identity `https://maxzolotoy.com/#maxim-zolotoy` and the public `sameAs` profiles from `saypix`; do not identify the engineering site as an Organization or duplicate the primary ProfilePage. Keep HTML canonical/hreflang and sitemap unchanged, and do not include demo or 404 documents in llms.txt. A routing profile change requires reviewed host installation before relying on its headers.
+
+## Documentation languages
+
+Maintain original English technical documentation and matching Russian `*.ru.md` companions. Preserve commands, paths, code, identifiers, dated history and contract semantics; translations do not create a second canonical API or change the source hierarchy. Update both languages together and list untranslated files explicitly in README. Preserve machine-readable import directives such as CLAUDE.md unchanged.

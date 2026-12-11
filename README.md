@@ -190,3 +190,14 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [Реализация Go backend](https://github.com/Officialsayp/zolotoy-dev-backend) — в разработке
 - [Общая архитектура и статус проекта](https://github.com/Officialsayp/zolotoy-dev)
 - [Инфраструктура и восстановление](https://github.com/Officialsayp/zolotoy-dev-infra)
+
+## Documentation languages / Языки документации
+
+- [Nginx — EN](docs/deployment/NGINX.md) · [RU](docs/deployment/NGINX.ru.md)
+- [Selectel production — EN](docs/deployment/SELECTEL_PRODUCTION.md) · [RU](docs/deployment/SELECTEL_PRODUCTION.ru.md)
+- [Staging retirement — EN](docs/deployment/SELECTEL_STAGING.md) · [RU](docs/deployment/SELECTEL_STAGING.ru.md)
+- [Historical staging verification — EN](docs/deployment/SELECTEL_VERIFICATION.md) · [RU](docs/deployment/SELECTEL_VERIFICATION.ru.md)
+- [Portfolio architecture — EN](docs/frontend/PORTFOLIO_ARCHITECTURE.md) · [RU](docs/frontend/PORTFOLIO_ARCHITECTURE.ru.md)
+- [Codex adaptation history — EN](docs/frontend/CODEX_ADAPTATION_CHANGELOG.md) · [RU](docs/frontend/CODEX_ADAPTATION_CHANGELOG.ru.md)
+
+Translation backlog / Осталось перевести: AGENTS.md, four backend specifications, six implementation prompts, MASTER_FRONTEND_PLAN.md, SELECTEL_ROUTING.md and SELECTEL_TLS_RECOVERY.md. CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / CLAUDE.md — служебная директива импорта, не текст документации; сохраняется без изменений.
