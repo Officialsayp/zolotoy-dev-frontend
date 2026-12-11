@@ -1245,3 +1245,361 @@ Frontend route guards — только удобство. Backend RBAC остаё
 Frontend может поддержать любой, но не должен выдумывать окончательный механизм до фиксации в Auth backend ADR/OpenAPI.
 
 ---
+
+# 14. План frontend Order Service
+
+## 14.1 Цель frontend
+
+Order UI — самый сильный ориентированный на предметную область frontend-модуль. Его задача — не имитировать витрину e-commerce; это **техническая консоль управления заказами**, делающая видимыми жизненный цикл агрегата, правила оплаты, идемпотентные команды, optimistic concurrency и историю.
+
+Ограничения источника истины, которые UI должен сохранять:
+
+- статус заказа и статус оплаты — независимые автоматы состояний;
+- поддерживаемые способы оплаты — `prepaid` и `pay_on_receipt_online`, оба исключительно онлайн;
+- `cancelled` и `completed` — терминальные состояния заказа;
+- оплата не может начаться, если оплата уже `processing` или `paid`;
+- повтор оплаты после `failed` допустим только пока заказ разрешает оплату;
+- `prepaid` не может перейти к fulfillment до оплаты `paid`;
+- `pay_on_receipt_online` может достичь `delivered` без оплаты, но `Complete` требует `paid`;
+- отмена оплаченного заказа подразумевает refund workflow и не может быть представлена мгновенной локальной мутацией в `refunded`;
+- мутации версионируются и могут завершиться ошибкой optimistic concurrency;
+- create/pay/cancel — идемпотентные команды с `Idempotency-Key`.
+
+Frontend-валидация и ограничение действий — **эргономичное отражение правил**, никогда не источник истины. Инварианты backend всегда имеют приоритет.
+
+## 14.2 Маршруты и страницы
+
+### `/orders` — список заказов
+
+Назначение: операционный обзор и точка входа в демонстрации заказов.
+
+Содержимое:
+
+- заголовок страницы `Orders`;
+- краткий технический подзаголовок: `Order lifecycle, payment state and concurrency demo`;
+- основное действие `Create order`;
+- таблица заказов с cursor pagination;
+- без спекулятивного полнотекстового поиска или панели фильтров до определения list query parameters в OpenAPI;
+- ссылки OpenAPI/Grafana уровня shell остаются доступны.
+
+Рекомендуемые столбцы, в зависимости от response DTO:
+
+- Order ID, визуально сокращённый с действием копирования полного значения;
+- Created at;
+- Payment method;
+- Total;
+- Order status;
+- Payment status;
+- необязательный `Version` только если присутствует в list DTO; иначе только в detail.
+
+UI пагинации:
+
+- навигация `Previous` / `Next` по серверным cursors;
+- не раскрывать и не разбирать внутренности cursor в компонентах;
+- состояние пагинации по возможности принадлежит route query, чтобы страницей можно было поделиться;
+- точные имена query parameters и response envelope — **TBD / requires API contract decision**.
+
+### `/orders/new` — создание заказа
+
+Поля строго по исходному запросу и ничего сверх:
+
+- `buyer_id`;
+- `payment_method`;
+- повторяемые items:
+  - `product_id`;
+  - `name`;
+  - `quantity`;
+  - `unit_price`;
+  - `currency`;
+- `delivery_address`;
+- `buyer_comment`.
+
+Правила UX:
+
+- без редактируемого поля `total`;
+- frontend может вычислять **предварительную сумму** по quantity/price позиций для обратной связи, явно обозначенную preview; backend total остаётся авторитетным;
+- добавление/удаление позиции — поведение формы только frontend, не новая возможность backend;
+- currency по умолчанию может быть `RUB` только если конфигурация проекта намеренно ограничивает MVP RUB; не скрывать currency field из DTO mapping, если API всё ещё требует его;
+- submit получает idempotency key, созданный один раз для данной попытки отправки;
+- если транспортный результат неизвестен, повтор использует тот же ключ и payload;
+- изменение payload требует нового idempotency key.
+
+**TBD / integration decision:** исходный create DTO явно включает `buyer_id`, тогда как Auth предоставляет аутентифицированный `sub`. На frontend-first этапе сохранить `buyer_id` в adapter/form contract, поскольку это источник истины Order. В интегрированном live mode предпочтительное предложение — заполнить из authenticated principal и сделать read-only. Будет ли backend в итоге получать buyer identity из auth и удалит ли `buyer_id` из запроса, решается в Order API contract, а не frontend.
+
+### `/orders/:orderId` — детали заказа
+
+Один технический detail screen; не создавать много малоценных подстраниц.
+
+Рекомендуемые секции:
+
+1. **Header**
+   - order ID + copy;
+   - `OrderStatusBadge`;
+   - `PaymentStatusBadge`;
+   - payment method;
+   - created/updated timestamps;
+   - область действий, создаваемая централизованной action policy.
+
+2. **Overview**
+   - buyer ID там, где разрешено;
+   - total и currency;
+   - delivery address;
+   - buyer comment;
+   - технические метаданные, например aggregate version.
+
+3. **Items**
+   - snapshot названия продукта;
+   - product ID;
+   - quantity;
+   - unit price;
+   - total price.
+
+4. **Payment**
+   - payment method;
+   - текущий payment status;
+   - объяснение семантики метода (`prepaid` vs `pay_on_receipt_online`);
+   - действие Pay там, где разрешено;
+   - без UI карты/payment provider, поскольку реальный acquiring явно вне scope проекта.
+
+5. **History**
+   - timeline из `/history`;
+   - название перехода order/payment;
+   - timestamp;
+   - безопасные actor/source metadata, если возвращены;
+   - без выдуманных event data.
+
+Вкладки допустимы на меньших экранах, но маршрут остаётся одним detail route. Вкладки — presentation state, не дополнительные API-контракты.
+
+## 14.3 Основные компоненты
+
+Компоненты сервиса должны оставаться скромными по объёму:
+
+```text
+order-list-table
+order-create-form
+order-items-editor
+order-status-badge
+payment-status-badge
+payment-method-label
+order-summary-card
+order-items-table
+order-action-bar
+order-action-dialog
+order-history-timeline
+order-concurrency-alert
+order-idempotency-demo-panel   # mock/demo-only advanced panel
+```
+
+`order-action-bar` должен использовать централизованный результат action policy. Он не должен содержать разбросанных ad-hoc условий, независимо повторяющих state machine.
+
+## 14.4 Политика действий в зависимости от состояния
+
+Создать frontend policy module, например:
+
+```text
+modules/orders/models/order-action-policy.ts
+```
+
+Его ответственность ограничена presentation:
+
+- определять, показывается ли действие;
+- определять, доступно ли оно;
+- предоставлять понятную причину недоступности;
+- проверять видимость по роли;
+- никогда не изменять order state;
+- никогда не утверждать, что disabled client actions заменяют backend validation.
+
+При неполных backend-правилах политика должна быть консервативной.
+
+### Словарь действий
+
+- `PAY` — вызвать команду Pay;
+- `CONFIRM` — вызвать Confirm;
+- `START_PROCESSING` — backend command route TBD;
+- `SHIP` — backend command route TBD;
+- `START_DELIVERY` — backend command route TBD;
+- `MARK_DELIVERED` — backend command route TBD;
+- `REQUEST_CANCELLATION` — request-cancellation;
+- `CANCEL` — cancel;
+- `COMPLETE` — complete.
+
+### Словарь ролей
+
+Order spec использует семантические роли:
+
+- Buyer;
+- `operator`;
+- `admin`.
+
+Auth core spec определяет только:
+
+- `user`;
+- `admin`.
+
+Поэтому интегрированное сопоставление ролей — **TBD / requires cross-service contract decision**.
+
+Frontend proposal для первого интегрированного demo без расширения Auth scope:
+
+- аутентифицированный Auth `user` действует как buyer собственных заказов;
+- Auth `admin` может выполнять service/administrative transitions;
+- не создавать молча Auth-роль `operator`;
+- если будущее расширение Auth добавит `operator`, тогда адаптировать authorization policy.
+
+Это frontend integration policy, не изменение источника истины любого backend.
+
+## 14.5 Матрица OrderStatus × PaymentStatus × UserRole → UI action
+
+Следующая матрица — **frontend gating matrix**, а не замена backend state machine. Она содержит только ограничения, устанавливаемые из Order MD. `TBD` означает, что backend-спецификация недостаточно точно определяет комбинацию/действие для окончательного обещания.
+
+Обозначения:
+
+- **Buyer** = владелец заказа; интегрированное Auth mapping сейчас предлагается как `user`;
+- **Service** = семантическая роль `operator/admin`; первое интегрированное demo может сопоставить с Auth `admin`;
+- `—` = нет действия мутации;
+- `invalid` = комбинация противоречит явному инварианту и обычно не должна возвращаться backend;
+- `TBD` = не включать действие на основании предположения;
+- доступность отмены консервативна, поскольку точные разрешённые source states перечислены не полностью;
+- отмена оплаченного требует решения об оркестрации refund и никогда не представляется мгновенным локальным `refunded`.
+
+### `prepaid`
+
+| Статус заказа | Payment `awaiting` | Payment `processing` | Payment `paid` | Payment `failed` | Payment `refunded` |
+|---|---|---|---|---|---|
+| `created` | Buyer: `PAY`; отмена `TBD`. Service: fulfillment отключён | Buyer: без Pay; показать processing. Service: fulfillment отключён | Service: `CONFIRM`; отмена `TBD` | Buyer: повтор `PAY`; отмена `TBD` | `TBD` — связь refund/order не закреплена |
+| `confirmed` | **invalid** по prepaid-инварианту | **invalid** | Service: `START_PROCESSING`; отмена `TBD` | **invalid** | `TBD` |
+| `processing` | **invalid** | **invalid** | Service: `SHIP`; отмена `TBD` | **invalid** | `TBD` |
+| `shipped` | **invalid** | **invalid** | Service: `START_DELIVERY`; отмена `TBD` | **invalid** | `TBD` |
+| `in_delivery` | **invalid** | **invalid** | Service: `MARK_DELIVERED`; отмена `TBD` | **invalid** | `TBD` |
+| `delivered` | **invalid** | **invalid** | Service: `COMPLETE` | **invalid** | `TBD` |
+| `cancellation_requested` | `TBD`; у Service может быть `CANCEL` в зависимости от cancellation contract | `TBD` | `TBD`; применяется требование refund | `TBD` | `TBD` |
+| `cancelled` | — | — | несогласованно, если явно не определена семантика ожидающего refund | — | — |
+| `completed` | — | — | — | invalid | `TBD` |
+
+### `pay_on_receipt_online`
+
+Источник явно допускает fulfillment до оплаты и требует только невозможность успешного `Complete` до `paid`. Также допускается Pay немного раньше доставки, если бизнес-правило это выбирает; самое раннее payable состояние заказа не зафиксировано.
+
+Чтобы не выдумывать это правило, **начальное frontend proposal** намеренно консервативно: включить Pay при `delivered + awaiting/failed`; более ранние действия Pay остаются `TBD`, пока backend contract/domain tests не зафиксируют политику.
+
+| Статус заказа | Payment `awaiting` | Payment `processing` | Payment `paid` | Payment `failed` | Payment `refunded` |
+|---|---|---|---|---|---|
+| `created` | Service: `CONFIRM`; более ранний Buyer Pay = `TBD`; отмена `TBD` | без нового Pay; переход Service `TBD` | Service: `CONFIRM`; отмена `TBD` | момент повтора Buyer Pay `TBD`; Service: `CONFIRM`, если backend разрешает | `TBD` |
+| `confirmed` | Service: `START_PROCESSING`; Pay = `TBD` | без нового Pay; продолжение fulfillment `TBD` | Service: `START_PROCESSING` | Service: `START_PROCESSING`; момент повтора Pay `TBD` | `TBD` |
+| `processing` | Service: `SHIP`; Pay = `TBD` | без нового Pay; продолжение fulfillment `TBD` | Service: `SHIP` | Service: `SHIP`; момент повтора Pay `TBD` | `TBD` |
+| `shipped` | Service: `START_DELIVERY`; Pay = `TBD` | без нового Pay; продолжение fulfillment `TBD` | Service: `START_DELIVERY` | Service: `START_DELIVERY`; момент повтора Pay `TBD` | `TBD` |
+| `in_delivery` | Service: `MARK_DELIVERED`; Pay = `TBD` | без нового Pay; продолжение fulfillment `TBD` | Service: `MARK_DELIVERED` | Service: `MARK_DELIVERED`; момент повтора Pay `TBD` | `TBD` |
+| `delivered` | Buyer: `PAY`; Service: `COMPLETE` отключён с причиной `Payment required` | Buyer: без нового Pay; показать processing; `COMPLETE` отключён | Service: `COMPLETE` | Buyer: повтор `PAY`; `COMPLETE` отключён | `TBD` |
+| `cancellation_requested` | `TBD`; Service может `CANCEL` | `TBD` | `TBD`; применяется требование refund | `TBD` | `TBD` |
+| `cancelled` | — | — | несогласованно, если состояние refund workflow не представлено отдельно | — | — |
+| `completed` | invalid | invalid | — | invalid | `TBD` |
+
+### Политика отображения разрешений
+
+- действие невозможно из-за отсутствия прав у зрителя: обычно скрыть и показать роль/контекст в небольшой технической сводке разрешений;
+- действие относится к зрителю, но временно недопустимо из-за order/payment state: показать disabled только если это помогает демонстрировать backend-правило, с краткой причиной;
+- неизвестное правило `TBD`: не включать действие в live mode до решения OpenAPI/domain;
+- mock scenario может показывать явно маркированный элемент `Backend rejection demo` только в demo tooling, не как обычное действие продукта.
+
+## 14.6 UX команд и идемпотентность
+
+### Create / Pay / Cancel
+
+Для каждой идемпотентной команды:
+
+1. создать UUID idempotency key в начале логической попытки пользователя;
+2. сохранять key + canonical payload в mutation state до получения окончательного ответа;
+3. отключать повторный UI submit, пока запрос в полёте;
+4. при timeout/network ambiguity предлагать `Retry request` с **тем же** ключом и точным payload;
+5. после окончательного доменного ответа новая попытка пользователя получает новый ключ;
+6. если тот же ключ + изменённый payload приводит к idempotency conflict, показать conflict dialog/callout вместо молчаливой генерации другого ключа и сокрытия проблемы.
+
+Расширенная mock/demo panel может показывать сокращённый idempotency key и предоставлять `Replay exact request`, чтобы сделать свойство backend видимым интервьюеру. Она не должна раскрывать чувствительные данные и должна быть скрыта вне demo/developer mode.
+
+## 14.7 UX optimistic concurrency
+
+При version/conflict response:
+
+- **не** повторять вслепую state-changing command;
+- инвалидировать и refetch заказ;
+- показать постоянный inline alert на detail page:
+  `Order changed on the server. The latest state has been loaded. Review it before retrying.`
+- обновить доступность действий по свежему состоянию;
+- необязательно показывать старый/новый version numbers, если DTO безопасно предоставляет их;
+- сохранять ввод формы только для операций, где повторная отправка имеет смысл.
+
+Это видимое поведение ценно, поскольку демонстрирует optimistic locking backend, а не скрывает его.
+
+## 14.8 UI обработки/ошибки оплаты
+
+- `processing`: показать нейтральный/progress status; Pay отключён;
+- `failed`: показать безопасный backend error code/message, если предоставлен; разрешать retry только если action policy допускает;
+- `paid`: успешное терминальное состояние оплаты; без Pay;
+- `refunded`: показать явный refund badge только когда backend действительно возвращает его;
+- не опрашивать payment provider напрямую из frontend;
+- не создавать промежуточное provider state, отсутствующее в backend-контракте.
+
+Если команда Pay синхронна и возвращает окончательное состояние paid/failed, сразу инвалидировать detail/history. Если backend позже сделает её асинхронной, это изменение backend contract, и query strategy может добавить polling по возвращённому status.
+
+## 14.9 UI истории
+
+Источник требует `GET /api/v1/orders/{order_id}/history`, но history DTO не определён.
+
+**TBD / requires API contract decision:** определить поля history response.
+
+Frontend proposal — not fixed by backend specification:
+
+```text
+HistoryEntryView
+- id or sequence
+- occurred_at
+- order_status_before/after where applicable
+- payment_status_before/after where applicable
+- operation/event_type
+- actor_type / safe actor identifier if available
+- request_id/correlation_id if intentionally public to demo UI
+```
+
+Frontend должен адаптировать generated DTO к presentation timeline; не выводить отсутствующие исторические переходы из текущего состояния.
+
+## 14.10 Интеграция наблюдаемости
+
+Экраны Order могут предоставлять контекстные ссылки:
+
+- `OpenAPI`;
+- `Grafana`;
+- репозиторий;
+- необязательно trace/search link только при наличии стабильного публичного tracing URL.
+
+UI не дублирует Prometheus/Grafana dashboards. Он может показывать небольшую область `Technical metadata` с request ID или trace ID, возвращёнными HTTP headers, но имена headers — **TBD**.
+
+Outbox/Kafka state не должен отображаться как вымышленное поле заказа. Если будущий admin API предоставит outbox delivery state, его можно явно добавить; текущий источник требует metrics, не user-facing outbox endpoint.
+
+## 14.11 Loading, empty и error states
+
+- loading списка: table skeleton;
+- пустой список: `No orders in this demo scenario` + create action при наличии прав;
+- loading деталей: content skeleton со стабильным layout;
+- 404: page-level not-found state;
+- 403: page-level access denied, не `not found`, если только backend намеренно не использует privacy masking;
+- domain rejection: inline рядом с action area;
+- concurrency conflict: отдельный постоянный callout + refetch;
+- 429: показать retry guidance и `Retry-After`, если доступен;
+- backend unavailable: состояние уровня страницы с retry и контекстом service health оболочки.
+
+## 14.12 Mock-сценарии Order
+
+Минимум:
+
+- `orders-happy-pay-on-receipt`;
+- `orders-prepaid`;
+- `orders-payment-failed-retry`;
+- `orders-version-conflict`;
+- `orders-idempotency-replay`;
+- `orders-idempotency-conflict`;
+- `orders-empty`;
+- `orders-forbidden`;
+- `orders-rate-limited`.
+
+Каждый сценарий использует детерминированные ID и переходы состояний. Mock handler должен согласованно изменять in-memory scenario store в браузерной сессии; reset восстанавливает точный fixture baseline.
+
+---
