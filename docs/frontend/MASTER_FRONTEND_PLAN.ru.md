@@ -1603,3 +1603,281 @@ Outbox/Kafka state не должен отображаться как вымыш�
 Каждый сценарий использует детерминированные ID и переходы состояний. Mock handler должен согласованно изменять in-memory scenario store в браузерной сессии; reset восстанавливает точный fixture baseline.
 
 ---
+
+# 15. План frontend Auth Service
+
+## 15.1 Цель frontend
+
+Auth UI — компактная **демонстрация безопасности/сессий**, а не IAM suite. Он существует для демонстрации:
+
+- registration/login;
+- жизненного цикла короткоживущего access token;
+- безопасной для браузера обработки refresh;
+- списка и отзыва сессий;
+- logout one/all;
+- RBAC;
+- UX rate limit;
+- истечения сессии и сбоя refresh;
+- последствий replay/revocation.
+
+Он никогда не должен ослаблять backend-модель ради удобства frontend.
+
+## 15.2 Маршруты и страницы
+
+### `/auth/login`
+
+- email;
+- password;
+- отправка login;
+- общий ответ invalid credentials;
+- состояние rate limit 429;
+- без `remember me`, если backend явно не определяет другой контракт длительности cookie/session;
+- только в mock mode может показываться явно обозначенная подсказка `Demo credentials`.
+
+### `/auth/register`
+
+- email;
+- password;
+- минимальные рекомендации по паролю на основании фактического backend validation contract;
+- обработка уже существующего email;
+- успешный результат направляет на login или в authenticated state согласно окончательному register response contract.
+
+**TBD:** семантика register success/login-after-register не закреплена в MD.
+
+### `/auth/profile`
+
+Показывать только безопасные данные профиля, возвращённые `/me`:
+
+- user ID;
+- email;
+- status (`active`/`blocked`);
+- roles;
+- created/updated timestamps, если response их содержит.
+
+Не отображать:
+
+- raw JWT по умолчанию;
+- refresh token;
+- token signature;
+- password metadata;
+- внутренние security flags, если они явно не входят в публичный контракт.
+
+Техническая метка, например `Access token: in memory`, допустима как поясняющий UI; она не должна раскрывать токен.
+
+### `/auth/sessions`
+
+Перечислять активные/релевантные сессии, возвращённые `/me/sessions`.
+
+Рекомендуемые столбцы/поля при наличии:
+
+- device label;
+- created at;
+- last used at;
+- expires at;
+- status;
+- необязательный приблизительный IP prefix/location, только если backend намеренно возвращает его;
+- current-session marker, только если API его определяет.
+
+Действия:
+
+- отзыв одной сессии;
+- logout all sessions.
+
+Отзыв требует подтверждения с безопасной меткой device/session, а не raw refresh token или внутренностями family.
+
+### `/auth/admin`
+
+Намеренно небольшой маршрут, вызывающий `/api/v1/admin/example` и наглядно демонстрирующий RBAC:
+
+- admin -> содержимое endpoint;
+- обычный user -> страница/callout 403;
+- anonymous -> login flow.
+
+Не разрастаться до управления пользователями, поскольку backend spec явно избегает enterprise IAM.
+
+## 15.3 Жизненный цикл клиентского состояния Auth
+
+Использовать явный конечный клиентский lifecycle:
+
+```text
+unknown
+  -> bootstrap refresh
+      -> authenticated
+      -> anonymous
+
+authenticated
+  -> refreshing   # transient internal operation
+      -> authenticated
+      -> anonymous/session-expired
+
+authenticated
+  -> logout/revocation
+      -> anonymous
+```
+
+`refreshing` не обязан блокировать всё приложение, если ещё существует действительный access token, но refresh coordinator должен сериализовать работу refresh.
+
+Pinia auth store владеет только:
+
+- статусом auth lifecycle;
+- in-memory access token;
+- principal/user view;
+- необязательными метаданными access expiry;
+- последней безопасной auth reason (`expired`, `revoked`, `reuse-detected`) для redirect message.
+
+TanStack Query владеет серверными данными `/me`, sessions и admin endpoint, где это практично; auth store не должен становиться вторым кешем каждого auth response.
+
+## 15.4 Политика route guards
+
+Route metadata:
+
+```text
+public: login, register
+requiresAuth: profile, sessions
+requiredRole=admin: admin example
+```
+
+Поведение guard:
+
+- пока auth state `unknown`, ждать bootstrap, а не кратковременно показывать защищённый контент;
+- anonymous на protected route -> `/auth/login?redirect=<safe internal path>`;
+- authenticated user на login/register -> необязательно направлять на profile;
+- отсутствие требуемой роли admin может блокировать client-side navigation для удобства, но всё равно ожидать server 403;
+- никогда не выводить authorization из формы или редактируемого пользователем клиентского свойства.
+
+Redirect parameter должен принимать только внутренние пути приложения; отклонять внешние/open-redirect targets.
+
+## 15.5 Дизайн браузерного хранения login/refresh
+
+Production browser baseline:
+
+- refresh token: cookie backend `HttpOnly; Secure; SameSite`;
+- access token: только JavaScript memory;
+- без refresh token в localStorage/sessionStorage/IndexedDB;
+- access token по умолчанию не сохраняется;
+- все refresh/logout calls используют `credentials: include`;
+- resource calls получают Bearer access token из общего HTTP-слоя.
+
+Это намеренно означает, что перезагрузка страницы требует bootstrap refresh. Это желательно: предотвращает persistent bearer access credentials в browser storage.
+
+## 15.6 Bootstrap flow
+
+```text
+App starts
+ -> auth=unknown
+ -> POST /auth/refresh with cookie
+    -> success: access token in memory
+       -> GET /me
+       -> authenticated
+    -> no session / expired / revoked:
+       -> anonymous
+```
+
+Обычный anonymous visitor не должен видеть тревожный error toast просто потому, что bootstrap не имеет refresh session.
+
+**TBD:** точный status/error code, отличающий `no browser session` от настоящего сбоя auth-service.
+
+## 15.7 Координация refresh параллельных запросов
+
+Критичное поведение браузера:
+
+```text
+Request A -> 401
+Request B -> 401
+Request C -> 401
+
+A starts one refresh promise
+B/C await same promise
+refresh rotates cookie once
+A/B/C retry once with new access token
+```
+
+Никогда не разрешать каждому неуспешному запросу независимо вызывать refresh при strict rotation. Источник явно отмечает, что два concurrent refresh с одним T1 могут вызвать отзыв легитимных сессий strict replay detection.
+
+Правила:
+
+- ровно один in-flight refresh на экземпляр browser app;
+- refresh request исключён из рекурсии 401 interception;
+- исходные запросы повторяются не более одного раза;
+- 403 никогда не запускает refresh;
+- failed refresh очищает token и protected cache один раз;
+- если безопасная ошибка указывает `AUTH_REFRESH_REUSE_DETECTED`, сохранить эту причину для sign-in message.
+
+## 15.8 UX 401, 403 и expiration
+
+### 401 с recoverable expired access token
+
+Тихий refresh; без toast при успешном восстановлении.
+
+### 401 с expired/revoked refresh session
+
+- очистить access token/principal;
+- очистить authenticated query cache;
+- перейти на login;
+- показать одно краткое сообщение: `Your session expired. Sign in again.`
+
+### Обнаружен refresh reuse
+
+- очистить всё локальное auth state;
+- перейти на login;
+- показать более сильное безопасное предупреждение: `This session was revoked because a refresh token replay was detected. Sign in again.`
+- не раскрывать старый refresh token или внутренности session family.
+
+### 403
+
+- без token refresh;
+- отображать `Access denied` inline/page-level;
+- authenticated navigation остаётся неизменной.
+
+## 15.9 UX безопасности login/register
+
+- сообщение об ошибке login остаётся общим (`Invalid email or password`), даже если внутренний mock знает точную причину;
+- не раскрывать существование пользователя, кроме случаев, когда register duplicate contract явно возвращает это;
+- поле password никогда не логирует/телеметрирует значение;
+- никакое analytics event не содержит credentials;
+- предотвращать случайный double submit;
+- использовать семантику autocomplete (`email`, `current-password`, `new-password`), а не отключать браузерные password managers;
+- rate limit response показывает время ожидания только если backend безопасно предоставляет `Retry-After`;
+- публичное сообщение blocked user следует безопасному backend error mapping; точное внешнее сопоставление TBD.
+
+## 15.10 UX списка/отзыва сессий
+
+- строки сессий используют стабильный `session_id` только для API action, не как bearer secret;
+- показывать device label вместо разбора user agent в нескольких UI-компонентах;
+- если `DeviceLabel` отсутствует, отображать нейтральное `Unknown device`;
+- current session badge требует поддержки API и пока TBD;
+- revoke mutation инвалидирует session list;
+- если current session отозвана в другом контексте и следующий refresh fails, нормальный глобальный auth flow обрабатывает это;
+- подтверждение logout-all явно сообщает, что текущая сессия тоже завершится.
+
+## 15.11 Admin route
+
+Admin route — только **демонстрационный endpoint**. Frontend должен показывать:
+
+- роли текущего principal;
+- результат endpoint при admin;
+- короткое пояснение, что route guard — только UX, а backend role middleware авторитетен;
+- без admin user-editing controls.
+
+## 15.12 Специфичная для mock демонстрация безопасности
+
+В mock mode MSW может внутренне симулировать HttpOnly-like refresh cookie/session, хотя не может создавать browser server-set cookie semantics, идентичную production, во всех тестовых окружениях.
+
+UI не должен напрямую получать mock refresh token.
+
+Mock-сценарии:
+
+- обычная user session;
+- admin session;
+- blocked user;
+- expired access token с успешным refresh;
+- expired refresh session;
+- обнаруженный refresh replay;
+- revoked session;
+- login rate limited;
+- invalid credentials;
+- email duplicate.
+
+Для демонстрации replay на интервью контроллер mock-сценария может перевести **server-side mock state** в replay-detected. Не добавлять кнопку UI, читающую/повторно использующую реальный HttpOnly refresh token.
+
+---
