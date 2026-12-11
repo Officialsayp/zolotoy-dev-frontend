@@ -2,59 +2,60 @@
 
 [English](SELECTEL_ROUTING.md) · **Русский**
 
-> Перевод исходного документа; технические идентификаторы и границы контракта сохранены.
+> **2026-12-09:** вывод публичного Selectel staging из эксплуатации одобрен. Этот документ описывает исторический контракт маршрутов и изолированные тестовые fixtures, а не инструкцию восстановления работающего staging-хоста. См. [план вывода из эксплуатации](SELECTEL_STAGING.ru.md).
 
-> **2026-12-09:** одобрен вывод public staging. Это исторический route contract и isolated fixtures, не инструкция возрождения live staging. [Retirement](SELECTEL_STAGING.ru.md).
+Эталоном является собранный `src/edge/worker.ts` вместе с `wrangler.jsonc` и поведением Cloudflare ASSETS, проверенным локально с помощью Wrangler. Caddy сохраняет описанный ниже контракт маршрутов, тел ответов, MIME и браузерного кеша. Это конечный набор регрессионных проверок, а не утверждение об идентичности двух HTTP-реализаций для каждого некорректного запроса или транспортной возможности.
 
-Reference: built src/edge/worker.ts + wrangler.jsonc, Cloudflare ASSETS, локально Wrangler. Caddy сохраняет route/body/MIME/cache contract ниже. Конечный corpus регрессий, не тождество всех malformed requests/transport.
-
-На исходном этапе Cloudflare production неизменен. Staging origin.zolotoy.dev; каждый ответ включая redirects/errors содержит X-Robots-Tag: noindex,nofollow. HTML сохраняет production canonical/hreflang. Header строже indexable portfolio или noindex,follow demo.
+Production-конфигурация и развёртывание Cloudflare остаются неизменными. Staging-хост — `origin.zolotoy.dev`; каждый staging-ответ, включая перенаправления и ошибки, добавляет `X-Robots-Tag: noindex,nofollow`. Публичный HTML сохраняет production-метаданные canonical/hreflang. Заголовок намеренно строже, чем у индексируемого production-портфолио или demo с `noindex,follow`.
 
 ## Маршрутизация и приоритет
 
-| Класс запроса | Reference behavior |
+| Класс запроса | Эталонное поведение |
 | --- | --- |
-| `/`, `/architecture/`, `/services/{order,auth,notification,url-shortener}/` и шесть `/ru/` | 200 exact prerendered HTML page/locale |
-| Public без slash, `.html`, `/index`, `/index.html` | 307 canonical trailing slash; /index и /index.html → / |
-| Public `.html/`, `/index.html/` | Genuine 404, не aliases |
-| `/demo`, exact `/demo/index.html` | 308 → /demo/, query retained |
-| `/demo.html` | ASSETS alias 307 → /demo/ |
-| Demo whitelist DEMO_ROUTE_PATTERNS | 200 demo/index.html, не unrestricted SPA fallback |
-| `/demo/index`, `/demo/index/`, `/demo//index`, `/demo//index.html` | 200 shell через ASSETS, compatibility aliases beyond router whitelist |
-| `/demo/mockServiceWorker.js` | Реальный JS, scope /demo/, не portfolio HTML |
-| Unknown /demo/* incl missing files | 404 plain text Not found |
-| Valid legacy /orders,/auth,/notifications,/shortener | 308 соответствующий /demo/..., raw ID encoding/query retained |
-| Invalid legacy, unknown public, missing root asset | 404 EN HTML, без успешного shell fallback |
-| Unknown /ru/* incl /ru/assets/missing.js | 404 RU HTML nearest error doc |
-| `/404`, `/ru/404` | 200 error doc, .html,/ ,/index,/index.html aliases 307 |
-| Existing static incl /.vite/manifest.json | 200 same bytes; manifest public Cloudflare too |
-| HEAD | GET status/routing, empty body |
-| POST/OPTIONS | 405; Worker Method not allowed, native empty body |
+| `/`, `/architecture/`, `/services/{order,auth,notification,url-shortener}/` и все шесть соответствующих маршрутов `/ru/` | 200; точный пререндеренный HTML для данной страницы и локали |
+| Публичная страница без завершающего слеша, алиасы `.html`, `/index`, `/index.html` | 307 на канонический URL с завершающим слешем; `/index` и `/index.html` перенаправляют на `/` |
+| Публичные `.html/` или `/index.html/` | Настоящий 404; это не канонические алиасы |
+| `/demo`, точный `/demo/index.html` | 308 на `/demo/` с сохранением query |
+| `/demo.html` | Нативный алиас ASSETS: 307 на `/demo/` |
+| Разрешённый список demo из `DEMO_ROUTE_PATTERNS` | 200 с `demo/index.html`; без неограниченного SPA fallback |
+| `/demo/index`, `/demo/index/`, `/demo//index`, `/demo//index.html` | 200 с оболочкой через binding ASSETS; алиасы совместимости вне разрешённого списка маршрутизатора |
+| `/demo/mockServiceWorker.js` | Реальный JavaScript, естественная область действия `/demo/`; никогда не HTML портфолио |
+| Неизвестный `/demo/*`, включая отсутствующие demo-файлы | 404, обычный текст `Not found` |
+| Допустимые legacy-маршруты `/orders`, `/auth`, `/notifications`, `/shortener` | 308 на соответствующий URL `/demo/...`; исходное кодирование ID и query сохранены |
+| Недопустимый legacy-маршрут, неизвестный публичный путь или отсутствующий корневой ресурс | 404 с EN HTML; без успешного fallback на оболочку |
+| Неизвестный `/ru/*`, включая `/ru/assets/missing.js` | 404 с RU HTML ближайшего документа ошибки |
+| `/404`, `/ru/404` | 200 с соответствующим документом ошибки; их алиасы `.html`, `/`, `/index`, `/index.html` используют 307 |
+| Существующий статический результат сборки, включая `/.vite/manifest.json` | 200 с теми же байтами; manifest сейчас публичен и в Cloudflare |
+| HEAD | Те же статус и маршрутизация, что у GET, пустое тело ответа |
+| POST и OPTIONS | 405; пространства имён Worker возвращают `Method not allowed`, нативные пути ресурсов имеют пустое тело |
 
-Worker matches raw paths до ASSETS normalization. Demo matcher игнорирует empty segments, repeated slashes допустимы. Param one nonempty raw segment: /demo/orders/a.js и /demo/orders/a%2Fb valid. Literal names остаются encoded: /demo/%6frders/123, /demo/auth/log%69n →404. Notification ID также /demo/notifications/events.
+Worker сопоставляет исходные пути до нормализации ASSETS. Его matcher demo игнорирует пустые сегменты пути, поэтому повторяющиеся слеши допустимы. Параметры принимают один непустой исходный сегмент: `/demo/orders/a.js` и `/demo/orders/a%2Fb` допустимы. Литеральные имена маршрутов остаются закодированными: `/demo/%6frders/123` и `/demo/auth/log%69n` возвращают 404. Шаблон notification ID также принимает `/demo/notifications/events`.
 
-Legacy redirects remove exactly one trailing slash nested, other separators retained: /orders///123/// → /demo/orders///123//. /auth/%6cogin fails raw pattern, native307 /auth/login затем legacy308.
+Legacy-перенаправления удаляют ровно один завершающий слеш вложенного маршрута и сохраняют остальные исходные разделители. Например, `/orders///123///` перенаправляет на `/demo/orders///123//`. Закодированный литерал вроде `/auth/%6cogin` не проходит исходный шаблон, затем получает нативную нормализацию 307 на `/auth/login` перед последующим legacy 308.
 
-Вне Worker ASSETS decodes valid percent encoding и collapses repeated slashes: /%61rchitecture/→/architecture/, /no%2Fsuch→/no/such→404. Encoded roots не match raw run_worker_first: /%6frders/a%2Fb→/orders/a/b. Caddy raw original URI для Worker matching, потом native normalization.
+Вне ветвей Worker ASSETS декодирует корректное percent encoding и схлопывает повторяющиеся слеши. Примеры: `/%61rchitecture/` становится `/architecture/`, а `/no%2Fsuch` сначала перенаправляет на `/no/such`, который затем возвращает 404. Закодированные корни пространств имён не соответствуют исходным правилам `run_worker_first`: `/%6frders/a%2Fb` нормализуется в `/orders/a/b`. Поэтому Caddy использует исходный URI для сопоставления Worker, а затем применяет нативную нормализацию.
 
-## Cache и HTTP
+## Проверки кеша и HTTP
 
-Исторически no _headers override. Normal static incl fingerprinted JS/CSS/worker: Cache-Control: public, max-age=0, must-revalidate. Immutable отдельно. Native public/static omit header при Authorization/Range. ASSETS ignores Range, full200. Own ETag→304. Demo Worker новый ASSETS request URL drops incoming headers: shell/service worker default cache/full200 для этих случаев.
+В текущем репозитории нет переопределения `_headers`. Все обычные статические ответы, включая JS/CSS с fingerprint и service worker demo, используют `Cache-Control: public, max-age=0, must-revalidate`. Неизменяемое кеширование ресурсов было бы отдельным изменением поведения.
 
-ETag/date/server/transfer/compression/header order implementation-specific. Сравнение own ETag revalidation, не literal values. MIME ignores charset formatting, accepts application/javascript/text/javascript и image/x-icon/image/vnd.microsoft.icon. Assert body/default cache/status/redirect path-query/HEAD empty. Redirect absolute/relative, same serving origin. Caddy omits Content-Type on304, Cloudflare repeats; allowed difference без representation. Other statuses MIME equality.
+Нативные публичные/статические ответы не включают этот заголовок, если запрос содержит `Authorization` или `Range`. ASSETS игнорирует Range и возвращает полный ответ 200. Повторная валидация с собственным ETag сервера возвращает 304. Demo Worker создаёт новый запрос ASSETS из URL, отбрасывая входящие заголовки: поэтому запросы оболочки demo и service worker сохраняют стандартную политику кеша и возвращают полные ответы 200 даже в этих трёх случаях.
 
-Sitemap Content-Type: application/xml, Worker both macOS/Linux. Linux MIME otherwise text/xml, caught before upload. Missing XML и /sitemap.xml/ HTML404. Verify Selectel routing PR workflow Linux HTTP/TLS for routing changes before deploy.
+Значения ETag, заголовки date/server/transfer, сжатие и порядок заголовков зависят от HTTP-реализации. Тест сравнивает поведение повторной валидации собственного ETag каждого сервера, а не буквальные значения ETag. Сравнение MIME игнорирует форматирование charset и принимает эквивалентные `application/javascript` и `text/javascript`, а также `image/x-icon` и `image/vnd.microsoft.icon`. Проверяются байты тела, стандартные значения кеша, статусы, путь/query перенаправления и отсутствие тела HEAD. Перенаправления могут быть абсолютными или относительными, но должны оставаться на обслуживающем origin. Caddy не включает `Content-Type` при 304, а Cloudflare повторяет его; это допустимое различие метаданных для ответа без представления. Для остальных статусов проверяется равенство MIME.
 
- /_health intentional staging GET/HEAD200, ok, no-store. HTTP listener308 exact HTTPS host path/query. Fixtures не certificate issuance/real VPS/ownership/activation. Malformed escapes, invalid UTF-8, parser rejection, arbitrary conditionals, transport range/compression outside corpus.
+Существующий sitemap явно использует `Content-Type: application/xml`, соответствуя Worker как на macOS, так и на Linux. Иначе реестр MIME Linux выбирает `text/xml`; это выявила первая проверка развёртывания до загрузки. Отсутствующие XML-файлы и `/sitemap.xml/` по-прежнему получают HTML-ответ 404. Отдельный pull-request workflow `Verify Selectel routing` выполняет HTTP/TLS-проверки на Linux для изменений маршрутизации до попытки развёртывания.
 
-## Запуск corpus
+`/_health` — намеренное дополнение staging: GET/HEAD 200, `ok`, `Cache-Control: no-store`. HTTP listener staging выдаёт 308 на точный HTTPS staging-хост с сохранением пути/query. Эти fixtures не проверяют выдачу сертификатов, реальный VPS, владельцев файлов или активацию релиза. Некорректные escape-последовательности, недопустимый UTF-8, отклонение HTTP-парсером, произвольные сочетания условных заголовков и специфичные для транспорта возможности range/compression выходят за пределы конечного набора проверок.
 
-После normal mock build:
+## Запуск регрессионного набора
+
+После обычной mock-сборки выполни:
 
 ```sh
 node scripts/check-selectel.mjs
 ```
 
-Pinned local Caddy CADDY_BIN/default scripts/selectel-servers.mjs. Isolated loopback Wrangler/Caddy same dist; public/aliases/demo patterns/legacy/negative encoded/static/GET HEAD/method/cache/health/HTTP upgrades. Assert expected + differential, matching bug not silently pass. Children stopped finally, no service/DNS/deploy/trust changes. test-results/selectel-routing.json, failure nonzero.
+Скрипт использует закреплённый локальный бинарник Caddy, выбранный `CADDY_BIN` (или значение по умолчанию в `scripts/selectel-servers.mjs`). Он запускает изолированные loopback-процессы Wrangler и Caddy с одинаковым `dist/`, сравнивает каждую публичную страницу и алиас, все demo-шаблоны, legacy redirects, негативные/закодированные случаи, все собранные статические файлы, GET/HEAD, отклонение методов, кеш, health и HTTP upgrades. Проверяются ожидаемые результаты, а не только дифференциальное равенство, поэтому одинаковая ошибка обоих серверов не может незаметно пройти. Дочерние процессы останавливаются в `finally`; ни установленный сервис, ни DNS, ни deployment, ни trust store не меняются. Результаты записываются в `test-results/selectel-routing.json`, а неуспешная проверка завершается ненулевым кодом.
 
-[Cloudflare HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/), [ASSETS](https://developers.cloudflare.com/workers/static-assets/binding/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/). Checked-in runtime/HTTP evidence supersede examples; native aliases307 not Worker308.
+Источники: [обработка HTML Cloudflare](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/), [bindings ASSETS](https://developers.cloudflare.com/workers/static-assets/binding/), [заголовки по умолчанию](https://developers.cloudflare.com/workers/static-assets/headers/).
+Зафиксированный runtime и измеренные HTTP-ответы разрешают расхождения с примерами документации; публичные перенаправления алиасов — нативные 307, не Worker 308.
