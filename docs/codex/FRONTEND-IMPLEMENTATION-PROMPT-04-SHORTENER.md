@@ -1,5 +1,7 @@
 # FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER
 
+**English** · [Русский](FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER.ru.md)
+
 
 ## Sequential prerequisite
 

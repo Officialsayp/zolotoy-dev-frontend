@@ -1,5 +1,7 @@
 # FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH
 
+**English** · [Русский](FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH.ru.md)
+
 
 ## Sequential prerequisite
 

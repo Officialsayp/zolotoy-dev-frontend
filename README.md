@@ -186,7 +186,7 @@ Cloudflare Worker сохраняется для предпросмотра и э
 
 - [Архитектура портфолио и демо](docs/frontend/PORTFOLIO_ARCHITECTURE.md)
 - [Требования и контракты backend-сервисов](docs/backend-specs/)
-- [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.md)
+- [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.ru.md)
 - [Реализация Go backend](https://github.com/Officialsayp/zolotoy-dev-backend) — в разработке
 - [Общая архитектура и статус проекта](https://github.com/Officialsayp/zolotoy-dev)
 - [Инфраструктура и восстановление](https://github.com/Officialsayp/zolotoy-dev-infra)
@@ -210,4 +210,11 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [04-SHORTENER — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER.ru.md)
 - [05-FINAL-INTEGRATION — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION.ru.md)
 
-Translation backlog / Осталось перевести: four Russian backend specifications into English; the mixed-language MASTER_FRONTEND_PLAN.md into both languages. CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / Четыре русскоязычные backend-спецификации — на английский; смешанный мастер-план — в обе языковые версии. CLAUDE.md сохраняется без изменений.
+- [01_order_service — EN](docs/backend-specs/01_order_service.en.md) · [RU](docs/backend-specs/01_order_service.md)
+- [02_auth_service — EN](docs/backend-specs/02_auth_service.en.md) · [RU](docs/backend-specs/02_auth_service.md)
+- [03_notification_service — EN](docs/backend-specs/03_notification_service.en.md) · [RU](docs/backend-specs/03_notification_service.md)
+- [04_url_shortener — EN](docs/backend-specs/04_url_shortener.en.md) · [RU](docs/backend-specs/04_url_shortener.md)
+
+- [Master frontend plan — EN](docs/frontend/MASTER_FRONTEND_PLAN.en.md) · [RU](docs/frontend/MASTER_FRONTEND_PLAN.ru.md) · [Historical original](docs/frontend/MASTER_FRONTEND_PLAN.md)
+
+`CLAUDE.md` is a machine-readable import directive, not prose; it remains unchanged. / `CLAUDE.md` — машиночитаемая директива импорта, а не текст документации; она сохранена без изменений.

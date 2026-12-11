@@ -1,5 +1,7 @@
 # FRONTEND-IMPLEMENTATION-PROMPT-00-FOUNDATION
 
+**English** · [Русский](FRONTEND-IMPLEMENTATION-PROMPT-00-FOUNDATION.ru.md)
+
 You are Codex working directly inside the **single frontend Git repository for zolotoy.dev**.
 
 Your task is to implement **only the common frontend foundation** required by `MASTER_FRONTEND_PLAN.md`. Do not implement Order/Auth/Notification/Shortener business screens in this task.
