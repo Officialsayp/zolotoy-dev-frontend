@@ -93,7 +93,7 @@ See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/depl
 
 - [Portfolio/demo architecture](docs/frontend/PORTFOLIO_ARCHITECTURE.md)
 - [Backend requirements and service contracts](docs/backend-specs/)
-- [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.md)
+- [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.en.md)
 - [Go backend implementation](https://github.com/Officialsayp/zolotoy-dev-backend) — work in progress
 - [System architecture and project status](https://github.com/Officialsayp/zolotoy-dev)
 - [Cross-service infrastructure and recovery](https://github.com/Officialsayp/zolotoy-dev-infra)
@@ -180,7 +180,7 @@ Production-frontend обслуживает **Nginx на VPS Selectel**. GitHub A
 
 Cloudflare Worker сохраняется для предпросмотра и эталонной маршрутизации. Команда `npm run deploy` публикует отдельно в Cloudflare и **не** обновляет Selectel production. Продление TLS-сертификатов и аварийное восстановление сервера управляются отдельно от frontend-релизов.
 
-Подробности: [профиль Nginx](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), [staging retirement](docs/deployment/SELECTEL_STAGING.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
+Подробности: [профиль Nginx](docs/deployment/NGINX.ru.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.ru.md), [staging retirement](docs/deployment/SELECTEL_STAGING.ru.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.ru.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
 
 ### Документация и связанные репозитории
 
