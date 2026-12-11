@@ -210,4 +210,9 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [04-SHORTENER — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER.ru.md)
 - [05-FINAL-INTEGRATION — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION.ru.md)
 
-Translation backlog / Осталось перевести: four Russian backend specifications into English; the mixed-language MASTER_FRONTEND_PLAN.md into both languages. CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / Четыре русскоязычные backend-спецификации — на английский; смешанный мастер-план — в обе языковые версии. CLAUDE.md сохраняется без изменений.
+- [01_order_service — EN](docs/backend-specs/01_order_service.en.md) · [RU](docs/backend-specs/01_order_service.md)
+- [02_auth_service — EN](docs/backend-specs/02_auth_service.en.md) · [RU](docs/backend-specs/02_auth_service.md)
+- [03_notification_service — EN](docs/backend-specs/03_notification_service.en.md) · [RU](docs/backend-specs/03_notification_service.md)
+- [04_url_shortener — EN](docs/backend-specs/04_url_shortener.en.md) · [RU](docs/backend-specs/04_url_shortener.md)
+
+Translation backlog / Осталось перевести: MASTER_FRONTEND_PLAN.md (Russian companion; translate remaining Russian headings for a fully English edition). CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / Мастер-план — русская версия и английские заголовки. CLAUDE.md сохраняется без изменений.
