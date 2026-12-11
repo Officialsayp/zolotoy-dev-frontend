@@ -1,18 +1,22 @@
-# FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER — русская версия
+# FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER
 
-> [English original](FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER.md) · Перевод исторического промпта; текущий код и актуальные контракты необходимо проверять перед использованием.
+[English](FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER.md) · **Русский**
+
+> Перевод исторического промпта. Перед применением сверяйте текущие код, инструкции и контракты.
 
 ## Последовательная предпосылка
 
-Foundation уже реализован. Не выполняй повторный bootstrap. Используй имеющиеся mock principal и auth capability для Order. Не жди завершения Auth и не выдумывай новые роли.
+Считай, что `FRONTEND-IMPLEMENTATION-PROMPT-00-FOUNDATION` уже применён. Не выполняй bootstrap проекта заново. Используй существующую mock principal/auth-capability boundary для зависящих от роли Order demos; не жди полного Auth UI и не выдумывай новые Auth roles.
 
-## Обязательное соблюдение специфики Order
+## Обязательные напоминания о соответствии Order
 
-Сохраняй `OrderStatus`, `PaymentStatus`, политику действий OrderStatus × PaymentStatus × UserRole, жизненный цикл по способу оплаты, отмену, историю, идемпотентность, optimistic concurrency и отображение доменных ошибок. Frontend ограничивает действия для UX, но не является источником правил безопасности.
+Сохраняй полный план Order, включая явную обработку `OrderStatus` и `PaymentStatus`, action policy `OrderStatus × PaymentStatus × UserRole`, lifecycle по способу оплаты, cancellation/history, idempotent command retries, optimistic concurrency conflicts и отображение backend domain errors. Frontend action gating — только UX; инварианты backend остаются авторитетными.
 
 ## Контракт выполнения задачи Codex в репозитории
 
-Это задача по **реальному изменению репозитория**. Не ограничивайся планированием и не возвращай набор исходных файлов для ручного копирования, если доступны инструменты редактирования репозитория или терминал.
+Ты реализуешь **frontend-модуль Order Service для zolotoy.dev**. Это публичный pet-project frontend production-качества, предназначенный для демонстрации backend, а не для превращения в отдельный frontend-проект портфолио.
+
+Это задача по **реальному изменению репозитория**. Не останавливайся на планировании и не возвращай набор исходных файлов для ручного копирования, когда доступны инструменты редактирования репозитория/терминал.
 
 ### Приоритет источников
 
@@ -24,29 +28,29 @@ backend MD
         -> local Codex choice
 ```
 
-Если обнаружено реальное противоречие, укажи его явно. Не меняй молча правила backend или глобальную архитектуру frontend.
+Если появляется реальное противоречие, укажи его явно. Не меняй молча правила backend или глобальную frontend-архитектуру.
 
 ### Перед любыми изменениями — обязательное изучение репозитория
 
-Изучи все доступные применимые элементы:
+Изучи все релевантные доступные элементы:
 
-1. Корень репозитория и текущий рабочий каталог.
-2. Применимые файлы `AGENTS.md` / `AGENTS.override.md` и область их действия.
-3. `git status` и текущие незакоммиченные изменения.
-4. `package.json`, lockfile и фактически используемый менеджер пакетов.
-5. Текущую структуру каталогов.
-6. Конфигурацию Vue/Vite/TypeScript/lint/test/build.
-7. Маршрутизатор, layouts и навигацию.
-8. Общие UI-компоненты и design tokens.
-9. Общий слой API/HTTP/ошибок/конфигурации.
-10. Общую инфраструктуру mock/MSW/сценариев.
-11. Существующие тесты и тестовые утилиты.
-12. Применимые README, документацию, OpenAPI и сгенерированные клиенты.
-13. Модули сервисов, уже реализованные по предыдущим промптам.
+1. корень репозитория/текущий рабочий каталог;
+2. применимые файлы `AGENTS.md` / `AGENTS.override.md` и их область действия;
+3. `git status` и текущие незакоммиченные изменения;
+4. `package.json`, lockfile и фактический менеджер пакетов;
+5. текущая структура каталогов;
+6. Vue/Vite/TypeScript/lint/test/build configuration;
+7. router и layouts/navigation;
+8. общие UI/design tokens;
+9. общий API/HTTP/error/config layer;
+10. общая mock/MSW/scenario infrastructure;
+11. существующие tests/test utilities;
+12. релевантные README/docs/OpenAPI/generated clients;
+13. модули сервисов, уже реализованные предыдущими prompts.
 
-Не предполагай, что репозиторий чистый. Не перезаписывай пользовательские изменения.
+Не предполагай чистый репозиторий и не перезаписывай пользовательские изменения.
 
-### Перед редактированием — представь компактный перечень
+### Перед редактированием — выведи этот компактный inventory
 
 ```text
 CREATE:
@@ -64,22 +68,22 @@ CONTRACT/TBD NOTES:
 
 Затем непосредственно реализуй задачу в файлах репозитория.
 
-### Правила Git и границ задачи
+### Правила Git/scope
 
-- Не создавай второе Vue-приложение или репозиторий.
-- Переиспользуй существующие маршрутизатор, дизайн-систему, HTTP-клиент, модель ошибок, запуск MSW, тестовую инфраструктуру и конфигурацию.
+- Не создавай второе Vue-приложение/репозиторий.
+- Переиспользуй существующие router, design system, HTTP client, error model, MSW bootstrap, test infrastructure и configuration.
 - Не используй `git reset --hard`, `git clean -fd`, force push, деструктивный checkout/revert и не удаляй пользовательские изменения.
-- Не выполняй commit/push без прямого указания пользователя.
-- Не исправляй масштабные посторонние проблемы. Если сторонняя проблема блокирует задачу, внеси минимально необходимое исправление и сообщи об этом.
-- Перед итоговым ответом изучи `git diff` / `git status`.
+- Не выполняй commit или push, если пользователь явно не попросил.
+- Не исправляй широкие посторонние проблемы. Если посторонняя проблема блокирует задачу, внеси минимально необходимое исправление и сообщи о нём.
+- Изучи `git diff`/`git status` до итогового ответа и убедись, что patch соответствует scope задачи.
 
 ### Правила зависимостей
 
-Прежде чем добавлять зависимость, проверь встроенные и уже установленные альтернативы, разрешение в мастер-плане, конкретную пользу и стоимость сопровождения. Не мигрируй framework, router, state management, HTTP, mock, test или UI-библиотеки в рамках задачи отдельного сервиса.
+До добавления dependency проверь установленные/нативные альтернативы, одобрение мастер-плана, конкретную пользу и стоимость сопровождения. Никаких framework/router/state-management/HTTP/mock/test/UI-library migrations внутри этой задачи сервиса.
 
 ### Обязательный цикл проверок
 
-После завершения логически цельных частей реализации и перед завершением задачи запускай реальные скрипты репозитория, когда они доступны:
+После связных фрагментов реализации и до завершения используй фактические scripts/tools репозитория. Минимум при наличии:
 
 ```text
 lint
@@ -89,19 +93,48 @@ lint
 -> production build
 ```
 
-При ошибке: изучи причину, исправь регрессии текущей задачи и повтори проверку. Не заявляй об успешном выполнении команды, которую не запускал. Если проверка ограничена средой, укажи точную команду, причину и непроверенную область.
+При сбоях: изучить → исправить регрессии текущей задачи → повторить. Никогда не заявляй, что команда прошла, если она не была успешно выполнена. Если ограничения среды препятствуют проверке, сообщи точную attempted command, причину сбоя и непроверенную область.
 
 ## Обязательные источники
 
-Полностью прочитай `01_order_service.md`; затем мастер-план, особенно 1–14 и 18–28, и текущие общие слои. Более свежие контракты источников имеют приоритет. Неизвестное маркируй `TBD / requires API contract decision`; frontend-предложение — `Frontend proposal — not fixed by backend specification` и размещай за adapter.
+До написания любого кода:
+
+1. Прочитай `01_order_service.md` полностью. Это **источник истины поведения backend**.
+2. Прочитай `MASTER_FRONTEND_PLAN.md`, особенно разделы 1–14, 18–28.
+3. Изучи текущий frontend-репозиторий и существующую shared shell/design/API/mock infrastructure.
+4. Не отменяй ни один из этих источников предположениями из этого prompt, если исходные файлы обновлялись позднее.
+
+Если backend-контракт отсутствует или неоднозначен, помечай его `TBD / requires API contract decision`. Если frontend-side proposal необходим для mock-first work, помечай `Frontend proposal — not fixed by backend specification` и сохраняй за adapter/capability, чтобы можно было заменить без переписывания UI.
 
 ## Зафиксированная глобальная архитектура
 
-Единая Vue 3 SPA, strict TypeScript, Vite, Router, `<script setup lang="ts">`, TanStack Query, Pinia только для общего клиентского состояния/auth. Общий native fetch до появления стабильного OpenAPI; затем openapi-typescript/openapi-fetch. MSW, Zod точечно, общая дизайн-система, kebab-case, Vitest/Vue Test Utils, Playwright. Не добавляй Nuxt, Axios, Redux, microfrontends, крупный UI framework или вторую дизайн-систему.
+**Не** меняй архитектуру frontend, если конкретное противоречие репозитория/источника не требует этого и причина не объяснена заранее.
 
-## Зафиксированные слои API
+Используй:
 
-Компоненты и страницы не должны импортировать mocks и напрямую обращаться к URL backend. Используй следующее направление зависимостей:
+- одну Vue 3 SPA;
+- TypeScript strict mode;
+- Vite;
+- Vue Router;
+- Vue SFC с `<script setup lang="ts">`;
+- TanStack Query / Vue Query для remote/server state;
+- Pinia только для истинного global client state/auth, не серверных сущностей Order;
+- нативный `fetch` через shared HTTP layer до принятия generated OpenAPI;
+- `openapi-typescript` + `openapi-fetch`, когда Order OpenAPI стабилен;
+- MSW для mock mode;
+- Zod только там, где существенно помогает pre-OpenAPI form/mock/runtime validation;
+- общую лёгкую дизайн-систему zolotoy.dev;
+- kebab-case filenames;
+- Vitest + Vue Test Utils для высокоценных тестов;
+- Playwright для критичного browser flow.
+
+Не добавляй Nuxt, Axios, Redux, микрофронтенды, крупный UI framework или вторую дизайн-систему.
+
+## Зафиксированное разделение слоёв API
+
+Компоненты/страницы не должны импортировать mocks или напрямую вызывать raw backend URLs.
+
+Используй такое направление зависимостей:
 
 ```text
 Order page/component
@@ -113,18 +146,20 @@ Order page/component
 MSW intercepts the same network request in mock mode.
 ```
 
-DTO принадлежат границе API. UI/view models могут быть отдельными для форматирования и политики действий. Не выдавай presentation model за backend-контракт.
+DTO принадлежат API boundary. UI/view models могут быть отдельными, когда форматирование/action policy требует этого. Не используй presentation model как backend contract.
 
 ## Режимы API
+
+Поддерживай существующую глобальную конфигурацию:
 
 ```text
 VITE_API_MODE=mock
 VITE_API_MODE=real
 ```
 
-Mock и real используют один Order API facade. Не добавляй ветвления `if (mock)` в компоненты Order.
+Mock и real modes должны использовать один Order API facade. Никаких веток `if (mock)` внутри Order UI components.
 
-## Поведение Order из источников, которое необходимо сохранить
+## Поведение Order из источника, которое надо сохранять
 
 Способы оплаты:
 
@@ -157,16 +192,25 @@ failed
 refunded
 ```
 
-- Заказ не может быть пустым, количество и цена должны соответствовать инвариантам; итог рассчитывает сервер.
-- После confirmed позиции неизменяемы.
-- cancelled и completed — терминальные состояния.
-- Нельзя оплачивать при processing/paid или отменённом заказе; failed можно повторить только для ещё оплачиваемого заказа.
-- prepaid не переходит к fulfillment до оплаты.
-- pay-on-receipt допускает delivered без оплаты, но не completed.
-- Отмена оплаченного заказа требует реального refund.
-- Каждое изменение состояния увеличивает version.
+Критичные инварианты включают:
 
-## Зафиксированные маршруты Order
+- без пустых заказов/позиций с неверным quantity/price;
+- сервер вычисляет total;
+- items неизменяемы после confirmation;
+- cancelled/completed терминальны;
+- без новой оплаты при processing/paid;
+- retry после failed только если заказ остаётся payable;
+- без оплаты отменённого заказа;
+- prepaid не может перейти к fulfillment до paid;
+- pay-on-receipt может быть delivered неоплаченным, но не может быть completed неоплаченным;
+- отмена оплаченного заказа требует реального refund workflow, не вымышленного мгновенного refunded state;
+- каждое изменение состояния увеличивает aggregate version.
+
+Frontend validation/action gating — только удобство; backend-инварианты остаются авторитетными.
+
+## Существующие фиксированные маршруты Order
+
+Используй точные маршруты из `01_order_service.md`, где определены:
 
 ```text
 POST   /api/v1/orders
@@ -180,7 +224,7 @@ POST   /api/v1/orders/{order_id}/complete
 GET    /api/v1/orders/{order_id}/history
 ```
 
-Маршруты fulfillment (ship/start-delivery/mark-delivered) остаются TBD; не выдумывай их.
+Не выдумывай fulfillment command routes как существующие контракты. Ship/start-delivery/mark-delivered routes всё ещё backend contract decision, если текущий MD/OpenAPI не закрепил их.
 
 ## Обязательные frontend-маршруты
 
@@ -190,74 +234,122 @@ GET    /api/v1/orders/{order_id}/history
 /orders/:orderId
 ```
 
-Детали сохраняй в одном маршруте с секциями или вкладками; не создавай лишние CRUD-страницы.
+Сохраняй detail в одном маршруте с секциями/вкладками; не создавай ненужные CRUD pages.
 
 ## Обязательный объём UI
 
-- Список заказов с keyset/cursor adapter.
-- Форма создания с точными полями источника; `total` не передаётся, возможен только локальный preview.
-- Детали заказа и snapshots позиций.
-- Badges метода оплаты и статусов заказа/оплаты.
-- Timeline истории после появления DTO.
-- Централизованная политика действий по состоянию и роли.
-- UX идемпотентности Create/Pay/Cancel и конфликтов optimistic concurrency.
-- Loading, empty, not-found, forbidden, rate-limit, service-unavailable и domain-error.
-- Адаптивность.
-- Mock demo controls только там, где уместны, с явной маркировкой.
+Реализуй:
 
-## Требования к политике действий
+- список заказов с keyset/cursor adapter;
+- create-order form с точными source create fields;
+- без отправляемого `total`; только необязательный client preview;
+- order detail;
+- item snapshots;
+- order/payment method/status badges;
+- history timeline после появления DTO;
+- централизованную Order action policy;
+- state/role-dependent actions;
+- idempotency UX для Create/Pay/Cancel;
+- optimistic concurrency conflict UX;
+- loading/empty/not-found/forbidden/rate-limit/service-unavailable/domain-error states;
+- responsive behavior;
+- mock demo controls только там, где уместны, явно отмеченные.
 
-Не рассеивай проверки статусов по шаблонам. Создай тестируемую централизованную presentation policy, возвращающую доступные и недоступные действия с причинами. Используй матрицу раздела 14 мастер-плана. Auth: user/admin, Order: buyer/operator/admin. Предложение: user → buyer, admin → service/admin, не создавать operator. Самое раннее состояние для оплаты при получении — TBD; консервативное UI-предложение delivered. Правила отмены/refund — TBD. Неизвестные сочетания не должны открывать действие.
+## Требования action policy
 
-## Идемпотентность
+Не рассеивай проверки состояний по шаблонам. Реализуй тестируемую централизованную presentation policy, возвращающую доступные/отключённые действия и причины.
 
-Create, Pay и Cancel требуют `Idempotency-Key`. Один ключ на логическую попытку. При неизвестном результате повторяй тот же ключ с тем же payload; новая операция — новый ключ. Явно показывай conflict, не генерируй ключ незаметно. Exact replay разрешён только в одобренных mock/developer сценариях.
+Известные правила должны следовать матрице раздела 14 `MASTER_FRONTEND_PLAN.md`.
 
-## Конкурентный доступ
+Важные нерешённые правила:
 
-При version conflict не повторяй запрос автоматически. Refetch, пояснение конфликта, пересчёт доступных действий и решение пользователя.
+- Auth имеет `user/admin`, а Order source упоминает buyer/operator/admin;
+- начальное integration proposal — `user -> buyer`, `admin -> service/admin`; не выдумывай Auth `operator`;
+- самое раннее Pay state для `pay_on_receipt_online` — TBD; консервативная frontend baseline — Pay при `delivered`, если backend с тех пор не закрепил более ранние состояния;
+- cancellation eligibility и paid-refund behavior — TBD;
+- неизвестные сочетания не должны включаться догадками.
 
-## Mock
+## Требования идемпотентности
 
-Используй детерминированные MSW fixtures и стабильные ID. Минимальный набор:
+Create, Pay и Cancel требуют `Idempotency-Key`.
 
-- Жизненный цикл pay-on-receipt.
-- Жизненный цикл prepaid.
-- Ошибка оплаты и повторная попытка.
-- Version conflict.
-- Idempotency replay.
-- Idempotency conflict.
-- Пустой список.
-- Forbidden.
-- Rate limited.
+Frontend должен:
 
-Реалистичные тела, статусы и задержки; изменения в сбрасываемом in-memory scenario store. Не генерируй случайные fixtures при обновлении страницы.
+- генерировать один ключ на логическую попытку;
+- сохранять key + точный payload, пока outcome неизвестен;
+- повторять timeout/unknown outcome с тем же ключом;
+- использовать новый ключ для новой логической попытки;
+- явно отображать idempotency conflict;
+- никогда не скрывать конфликт молчаливой регенерацией ключа;
+- предоставлять расширенный exact-replay demo только в mock/developer mode, если уже одобрен мастер-планом.
 
-## Тестирование
+## Требования конкурентного доступа
 
-Проверяй политику действий, запрет fulfillment неоплаченного prepaid, запрет completed неоплаченного pay-on-receipt, терминальные состояния, отсутствие total в create payload, стабильный idem key, conflict/refetch и E2E Playwright. Не дублируй весь backend test suite.
+При version conflict:
 
-## Ошибки и безопасность
+- не повторять mutation автоматически;
+- refetch последнего заказа;
+- показать ясный conflict callout;
+- пересчитать доступность действий;
+- позволить пользователю решить, повторять ли.
 
-Используй глобальную нормализованную модель ошибок. Не отображай SQL, stack traces и внутренности провайдера. Учитывай текущую аутентифицированную роль buyer/service. Никогда не считай ограничения UI авторизацией.
+## Требования mock
+
+Используй deterministic MSW fixtures и стабильные ID. Реализуй минимум:
+
+- pay-on-receipt lifecycle;
+- prepaid lifecycle;
+- payment failure затем retry;
+- version conflict;
+- idempotency replay;
+- idempotency conflict;
+- empty list;
+- forbidden;
+- rate limited.
+
+Mocks должны возвращать реалистичные bodies/statuses/delays и изменять сбрасываемый in-memory scenario store. Без случайных fixtures при refresh.
+
+## Требования тестирования
+
+Высокоценные тесты как минимум:
+
+- action policy для известных сочетаний состояний;
+- unpaid prepaid fulfillment заблокирован;
+- unpaid pay-on-receipt completion заблокирован;
+- terminal states;
+- create request исключает total;
+- стабильный idempotency key при unknown-outcome retry;
+- отображение idempotency conflict;
+- optimistic conflict refetch/callout;
+- критичный Order Playwright mock demo.
+
+Не дублируй весь backend domain test suite во frontend.
+
+## Требования ошибок/безопасности
+
+Используй глобальную нормализованную error model. Не показывай SQL/stack/provider internals. Учитывай текущую authenticated buyer/service role. Никогда не доверяй frontend gating как authorization.
 
 ## Критерии завершения задачи Codex
 
-**Не** отмечай задачу завершённой, пока:
+**Не** отмечай эту задачу завершённой, пока не выполнены все условия:
 
-- требуемая функциональность не реализована в файлах репозитория;
-- не сохранены правила backend MD и мастер-плана;
-- общая инфраструктура не переиспользована вместо повторного создания;
-- deterministic mock mode не работает без Go backend;
-- компоненты напрямую импортируют fixtures;
-- отсутствуют loading, empty и применимые error/auth/conflict состояния;
-- не проверены responsive desktop/tablet/mobile, длинные идентификаторы, тексты и overflow;
-- не сохранён accessibility baseline;
-- не добавлены или не обновлены тесты;
-- не пройдены lint/typecheck (если доступны), применимые тесты, production build и обязательные применимые E2E (если запускаются);
-- не изучены `git diff` и `git status`;
-- присутствуют посторонние изменения, кроме минимальных исправлений блокирующих проблем;
-- не обновлены документация и примеры конфигурации при изменении поведения или конфигурации;
-- выполнены commit/push без явного указания пользователя.
+- требуемая функциональность реализована в файлах репозитория;
+- правила backend MD и мастер-плана сохранены;
+- shared infrastructure переиспользуется, а не пересоздаётся;
+- deterministic mock mode работает без Go backend для этого модуля;
+- компоненты не импортируют fixtures напрямую;
+- loading, empty и релевантные error/auth/conflict states реализованы;
+- responsive desktop/tablet/mobile behavior изучено, включая длинные identifiers/text и overflow;
+- релевантный accessibility baseline сохранён;
+- релевантные тесты добавлены/обновлены;
+- lint проходит, если доступен;
+- typecheck проходит, если доступен;
+- релевантные тесты проходят;
+- production build проходит;
+- обязательный релевантный E2E проходит, где запускается;
+- `git diff`/`git status` изучены;
+- посторонние изменения отсутствуют или явно обозначены как минимальные blocker fixes;
+- документация/config examples обновлены при изменении behavior/config;
+- commit/push не выполнялись без явной инструкции.
 
-В итоговом ответе перечисли изменённые файлы, реализованное поведение, фактически выполненные проверки, нерешённые TBD контрактов источников и ограничения среды. Не вставляй полное содержимое файлов, если пользователь явно не попросил об этом.
+Итоговый ответ должен суммировать: изменённые файлы, реализованное поведение, фактически запущенные проверки/результаты, нерешённые source-contract TBD и любые ограничения среды. Не вставляй полное содержимое каждого файла, если пользователь явно не попросил.
