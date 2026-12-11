@@ -2416,3 +2416,370 @@ Frontend proposal для интегрированного zolotoy.dev:
 Ни один mock scenario не утверждает, что показывает внутреннюю истину Redis. Ссылка `Performance demo` на документацию может объяснять воспроизведение cache miss/hit/singleflight в live backend.
 
 ---
+
+# 18. Инвентарь API-контрактов
+
+Этот инвентарь намеренно строго относится к происхождению требований.
+
+Обозначения:
+
+- **SOURCE CONTRACT** — маршрут/метод или DTO явно закреплён в backend MD;
+- **SOURCE MODEL / DTO TBD** — операция существует, но JSON request/response не полностью закреплён;
+- **PROPOSED CONTRACT** — полезная для frontend форма, предложенная для будущего OpenAPI; это **не** существующий backend-контракт;
+- **TBD** — требуется решение backend/security.
+
+Успешные HTTP status codes не угадываются, если MD их не определяет. Они должны быть окончательно закреплены в OpenAPI.
+
+## 18.1 Инвентарь API Order Service
+
+### Создание заказа
+
+- Назначение: создать агрегат со snapshots позиций/цен и выбранным способом оплаты.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders`.
+- Request DTO: **SOURCE CONTRACT** поля `buyer_id`, `payment_method`, `items[{product_id,name,quantity,unit_price,currency}]`, `delivery_address`, `buyer_comment`; без `total` в запросе.
+- Заголовки: **SOURCE CONTRACT** `Idempotency-Key` обязателен по политике идемпотентности проекта.
+- Response DTO: **SOURCE MODEL / DTO TBD**; ожидается представление созданного заказа/ресурса или эквивалент.
+- Статус успеха: **TBD**.
+- Релевантные статусы/ошибки: `400` validation/domain; `401`; `403`; conflict code (предпочтительный публичный вариант `409` или документированная альтернатива `400`) **TBD**; `429`; `500`.
+- Релевантные бизнес-ошибки: validation; idempotency conflict; инфраструктурный сбой.
+- Авторизация: ожидается buyer/authenticated creation, но связь между аутентифицированным `sub` и `buyer_id` запроса — **TBD**.
+- Frontend: `/orders/new`.
+
+### Получение заказа
+
+- Назначение: показать детали агрегата.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/orders/{order_id}`.
+- Request DTO: path `order_id`.
+- Response DTO: **SOURCE MODEL / DTO TBD**, на основе полей агрегата `ID, BuyerID, Status, PaymentStatus, PaymentMethod, Items, DeliveryAddress, BuyerComment, Total, Version, CreatedAt, UpdatedAt`.
+- Релевантные статусы: ожидается `200`, но окончательно OpenAPI; `401`, `403`, `404`, `500`.
+- Бизнес-ошибки: безопасное сопоставление `ErrOrderNotFound`.
+- Авторизация: **SOURCE** buyer может читать собственный заказ; политика service/admin как определяет backend.
+- Frontend: `/orders/:orderId`.
+
+### Список заказов
+
+- Назначение: management/buyer list с cursor pagination.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/orders`.
+- Пагинация: **SOURCE CONTRACT concept** keyset `(created_at,id)` по убыванию.
+- Имена query parameters: **TBD** (`cursor`, `limit` — только возможные предложения).
+- Response envelope: **PROPOSED CONTRACT** вероятно `items + next_cursor + previous/has_more`; точная форма **TBD**.
+- Фильтры: не закреплены; frontend не должен выдумывать их.
+- Релевантные статусы: auth/forbidden/server errors.
+- Авторизация: видимость собственных заказов buyer; более широкая видимость service/admin — **TBD**.
+- Frontend: `/orders`.
+
+### Оплата (Pay)
+
+- Назначение: начать/выполнить онлайн-оплату согласно order/payment state.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders/{order_id}/pay`.
+- Заголовки: **SOURCE CONTRACT** обязателен `Idempotency-Key`.
+- Request body: **TBD**; payment-provider/card DTO не определён.
+- Response DTO: **TBD**, вероятно обновлённый order/payment result.
+- Релевантные статусы/ошибки: validation/domain; `401`; `403`; `404`; version/idempotency conflict; `429`; `500`/безопасный provider failure.
+- Бизнес-ошибки источника: `ErrInvalidOrderState`, `ErrPaymentAlreadyProcessing`, `ErrOrderAlreadyPaid`, `ErrVersionConflict`, `ErrIdempotencyConflict`.
+- Авторизация: ожидается buyer payment; точные права service — **TBD**.
+- Frontend: действие в деталях заказа.
+
+### Подтверждение (Confirm)
+
+- Назначение: перевести заказ в confirmed, если инварианты разрешают.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders/{order_id}/confirm`.
+- Request/response DTO: **TBD**.
+- Idempotency header: не объявлен обязательным в источнике.
+- Релевантные ошибки: invalid state, auth/forbidden, not found, version conflict при применимости.
+- Авторизация: **SOURCE direction** служебный переход (`operator/admin`).
+- Frontend: order action bar.
+
+### Запрос отмены
+
+- Назначение: buyer/service запрашивает отмену там, где состояние разрешает.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders/{order_id}/request-cancellation`.
+- Request/response DTO: **TBD**.
+- Точные допустимые исходные состояния: **TBD**.
+- Релевантные ошибки: invalid state, auth/forbidden, not found, version conflict.
+- Авторизация: точная политика ролей **TBD**.
+- Frontend: order action bar/dialog.
+
+### Отмена (Cancel)
+
+- Назначение: выполнить отмену; отмена оплаченного заказа не должна имитировать завершение refund.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders/{order_id}/cancel`.
+- Заголовки: **SOURCE CONTRACT** `Idempotency-Key` обязателен по разделу идемпотентности.
+- Request/response DTO: **TBD**.
+- Оркестрация/результат refund оплаченного заказа: **TBD / backend domain decision**.
+- Релевантные ошибки: invalid state, version/idempotency conflict, auth, not found, server/provider failures при участии refund.
+- Авторизация: вероятно service role; точная политика **TBD**.
+- Frontend: order action dialog.
+
+### Завершение (Complete)
+
+- Назначение: терминальное завершение; требует paid state, а сценарий оплаты при получении демонстрирует сбой без оплаты.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/orders/{order_id}/complete`.
+- Request/response DTO: **TBD**.
+- Релевантная бизнес-ошибка: invalid order/payment state.
+- Авторизация: service/admin semantics.
+- Frontend: действие в detail.
+
+### История заказа
+
+- Назначение: отображать историю lifecycle.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/orders/{order_id}/history`.
+- Response DTO: **TBD**.
+- **PROPOSED CONTRACT:** упорядоченный список безопасных history entries с timestamp, operation/event type и before/after statuses, где сохранены.
+- Авторизация: та же ownership/service policy, что detail, если backend не определяет иначе.
+- Frontend: history timeline.
+
+### Переходы fulfillment
+
+Источник требует поведение Ship/InDelivery/Delivered, но не фиксирует маршруты.
+
+**PROPOSED CONTRACT — выбрать до backend implementation:**
+
+```text
+POST /api/v1/orders/{order_id}/ship
+POST /api/v1/orders/{order_id}/start-delivery
+POST /api/v1/orders/{order_id}/mark-delivered
+```
+
+Альтернативный единый status-change endpoint допускается источником, но менее желателен для демонстрации явных команд. Request/response/success codes остаются **TBD**.
+
+### Операционные endpoints
+
+**SOURCE CONTRACT:**
+
+```text
+GET /health/live
+GET /health/ready
+GET /metrics
+GET /swagger.json
+```
+
+Frontend shell использует health/OpenAPI links. Он не разбирает Prometheus `/metrics` для построения product UI.
+
+## 18.2 Инвентарь API Auth Service
+
+### Регистрация
+
+- Назначение: создать user/credentials/default role.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/auth/register`.
+- Request DTO: **SOURCE CONTRACT** `{email,password}`.
+- Response DTO: **TBD**; не должен содержать password-related data.
+- Поведение успеха: **TBD** — register-and-login или register-then-login не закреплено.
+- Релевантные ошибки: email duplicate, validation, rate limit, server error.
+- Авторизация: публичная.
+- Frontend: `/auth/register`.
+
+### Вход (Login)
+
+- Назначение: аутентифицировать и создать session/initial refresh token.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/auth/login`.
+- Request DTO: credentials семантически обязательны, но точный JSON body отдельно не показан. **PROPOSED CONTRACT** `{email,password}`.
+- Browser response: **TBD**. Предпочтительная стратегия источника — refresh token через `Set-Cookie` и access token в response/body для хранения в памяти.
+- Non-browser token response: **SOURCE EXAMPLE** `{access_token,token_type,expires_in,refresh_token}`; не использовать plaintext refresh token JSON по умолчанию для браузера.
+- Релевантные ошибки: безопасный `AUTH_INVALID_CREDENTIALS`; mapping blocked user **TBD**; rate limit; server error.
+- Авторизация: публичная.
+- Frontend: `/auth/login`.
+
+### Refresh
+
+- Назначение: ротировать refresh token и выдать новый access token.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/auth/refresh`.
+- Browser request: **PROPOSED/TBD** без JSON body, refresh cookie прикрепляется с credentials.
+- Browser response: **TBD** access token + expiry metadata и ротированный `Set-Cookie`.
+- Релевантные ошибки: expired, revoked, reused/replay, invalid token, rate limit/server policy.
+- Авторизация: refresh credential, не требование Bearer access.
+- Frontend: скрытый bootstrap/refresh coordinator.
+
+### Logout current
+
+- Назначение: отозвать текущую сессию.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/auth/logout`.
+- Request: **TBD**, предпочтительная browser cookie идентифицирует текущую refresh session.
+- Response/cookie-clearing semantics: **TBD**.
+- Авторизация: текущая сессия.
+- Frontend: user/session widget.
+
+### Logout all
+
+- Назначение: отозвать все сессии пользователя.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/auth/logout-all`.
+- Request/response: **TBD**.
+- Авторизация: authenticated user.
+- Frontend: подтверждение на странице сессий.
+
+### Получение профиля
+
+- Назначение: получить текущего user/principal.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/me`.
+- Response DTO: **PROPOSED CONTRACT based on SOURCE User model** `id,email,status,roles,created_at,updated_at`; точная форма OpenAPI TBD.
+- Релевантные ошибки: `401`; blocked/revoked policy; server error.
+- Авторизация: authenticated.
+- Frontend: профиль + bootstrap principal.
+
+### Список сессий
+
+- Назначение: просмотреть активные/релевантные devices/sessions.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/me/sessions`.
+- Response DTO: **PROPOSED based on SOURCE Session model** безопасное подмножество `id,device_label,created_at,last_used_at,expires_at,status,revoked_at/reason`.
+- Current-session marker: **TBD**.
+- Raw refresh hash/family internals: не должны возвращаться в UI.
+- Авторизация: authenticated owner.
+- Frontend: страница сессий.
+
+### Отзыв одной сессии
+
+- Назначение: отозвать конкретную сессию.
+- Метод/маршрут: **SOURCE CONTRACT** `DELETE /api/v1/me/sessions/{session_id}`.
+- Response DTO/status: **TBD**.
+- Релевантные ошибки: not found/forbidden/session state/server.
+- Авторизация: authenticated owner.
+- Frontend: действие строки сессии.
+
+### Пример Admin
+
+- Назначение: демонстрировать RBAC.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/admin/example`.
+- Response DTO: **TBD**.
+- Релевантные статусы: `401`, `403`, `200` окончательно в OpenAPI.
+- Авторизация: `admin`.
+- Frontend: `/auth/admin`.
+
+### JWKS
+
+- Метод/маршрут: **SOURCE CONTRACT conditional** `GET /.well-known/jwks.json` при использовании выбранного распространения публичных ключей.
+- Frontend: ссылка только при пользе; обычный UI не потребляет JWKS напрямую.
+
+### Операционные endpoints
+
+**SOURCE CONTRACT:** health, readiness, metrics, swagger как в MD.
+
+## 18.3 Инвентарь API Notification Service
+
+### Список notification jobs
+
+- Назначение: операционный список jobs.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/notifications`.
+- Пагинация: **SOURCE** keyset `(created_at,id)`.
+- Фильтры: source frontend требует status/channel/event type; имена query parameters — **PROPOSED/TBD**.
+- Response DTO: **PROPOSED based on SOURCE notification_jobs fields**, точный envelope TBD.
+- Релевантные статусы: `401`, `403`, валидация фильтров, `500`/unavailable.
+- Авторизация: admin role middleware через Auth/dev auth.
+- Frontend: `/notifications`.
+
+### Получение notification job
+
+- Назначение: изучить job и delivery lifecycle.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/notifications/{id}`.
+- Response DTO: **TBD**.
+- **PROPOSED CONTRACT:** поля job + упорядоченные `attempts[]`; необязательная безопасная сводка события или ссылка.
+- Релевантные ошибки: `404`, `401`, `403`, server.
+- Frontend: `/notifications/:notificationId`.
+
+### Ручной retry
+
+- Назначение: вручную повторить терминальную delivery job.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/notifications/{id}/retry`.
+- Request DTO: **TBD**, вероятно пустой в core.
+- Response DTO/state transition: **TBD**.
+- Frontend policy: core предоставляет только для `dead`, пока API не определит иначе.
+- Релевантные ошибки: invalid current state, not found, forbidden, storage/server.
+- Авторизация: admin.
+- Frontend: detail retry dialog.
+
+### Получение события
+
+- Назначение: изучить source event/deduplication context.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/events/{event_id}`.
+- Response DTO: **TBD**.
+- **PROPOSED CONTRACT:** безопасный event envelope + consumption metadata + связанные job references, где полезно.
+- Релевантные ошибки: not found/auth/server.
+- Frontend: `/notifications/events/:eventId` и event origin detail.
+
+### Статистика Notification
+
+- Назначение: необязательная небольшая in-app операционная сводка success/failure.
+- Маршрут: **PROPOSED CONTRACT** `GET /api/v1/notifications/stats`.
+- Этот endpoint **не** существует в source admin API и должен быть согласован до реализации.
+- Альтернатива: не добавлять in-app global stats и ссылаться на Grafana, что полностью совместимо с источником.
+
+### Список Kafka DLQ
+
+- Admin HTTP route не существует.
+- Core frontend: **NO CONTRACT / NO PAGE**.
+- Использовать внешнюю ссылку Kafka UI/Grafana при настройке.
+
+### Операционные endpoints
+
+**SOURCE CONTRACT:** health, readiness, metrics, swagger.
+
+## 18.4 Инвентарь API URL Shortener
+
+### Создание ссылки
+
+- Назначение: создать random/custom short link.
+- Метод/маршрут: **SOURCE CONTRACT** `POST /api/v1/links`.
+- Request DTO: **SOURCE CONTRACT** `{url,custom_alias?,expires_at?}`.
+- Response DTO: **SOURCE CONTRACT** `{id,code,short_url,url,expires_at,created_at}`.
+- Статус успеха: окончательный OpenAPI **TBD**.
+- Релевантные ошибки: malformed/unsupported URL, invalid/reserved alias, alias collision, rate limit, auth/ownership при принятии, server.
+- Frontend: create card `/shortener`.
+
+### Получение метаданных ссылки
+
+- Назначение: management detail.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/links/{id}`.
+- Response DTO: **PROPOSED based on SOURCE schema** `id,owner_id?,code,original_url/url,status,expires_at,created_at,updated_at,version`; точное именование TBD.
+- Релевантные ошибки: not found/forbidden/server.
+- Авторизация/ownership: **TBD**.
+- Frontend: `/shortener/:linkId`.
+
+### Список ссылок
+
+- Назначение: owner management list.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/links`.
+- Пагинация: **SOURCE** keyset `(created_at,id)`.
+- Имена query parameter/envelope: **TBD**.
+- Response DTO: **TBD**; не предполагать analytics totals на каждую строку.
+- Авторизация/ownership: **TBD**.
+- Frontend: `/shortener`.
+
+### Обновление ссылки
+
+- Назначение: поддерживать enable/disable и любые одобренные backend mutable metadata.
+- Метод/маршрут: **SOURCE CONTRACT** `PUT /api/v1/links/{id}`.
+- Request DTO: **TBD**.
+- Response DTO: **TBD**.
+- **PROPOSED CONTRACT:** только явные mutable fields; избегать универсальной patch map. Необходимо решить, принимаются ли URL, expiry, status и version.
+- Релевантные ошибки: invalid state/input, conflict при версионировании, forbidden/not found/rate limit/server.
+- Frontend: detail management actions.
+
+### Логическое удаление
+
+- Назначение: логически удалить ссылку и инвалидировать redirect/cache через backend.
+- Метод/маршрут: **SOURCE CONTRACT** `DELETE /api/v1/links/{id}`.
+- Response status/DTO: **TBD**.
+- Авторизация: **TBD owner policy**.
+- Frontend: destructive confirmation.
+
+### Аналитика ссылки
+
+- Назначение: отображать aggregate click analytics.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /api/v1/links/{id}/analytics`.
+- Response DTO: **TBD**.
+- **PROPOSED CONTRACT:** total + by-day + referrer-domain + coarse-device aggregates.
+- Релевантные ошибки: not found/forbidden/server/unavailable analytics storage по выбору backend.
+- Frontend: detail analytics section.
+
+### Redirect
+
+- Назначение: hot public redirect path.
+- Метод/маршрут: **SOURCE CONTRACT** `GET /{code}`.
+- Response: рекомендованный source MVP `302` с `Location` для active link.
+- Unavailable behavior: **TBD** `404` vs `410`; благоприятный для privacy единый `404` — поддерживаемый источником вариант.
+- Frontend component: browser navigation `Open short URL`, не JSON query.
+
+### Операционные endpoints
+
+**SOURCE CONTRACT:** health, readiness, metrics, swagger.
+
+---
