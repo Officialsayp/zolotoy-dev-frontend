@@ -85,3 +85,5 @@ As above, validate the reviewed two-file profile in an isolated fixture and
 on the real wrapper, install together with a root-only backup and automatic
 rollback, verify exact bytes and all live routes, and only then merge the PR.
 The content deployment does not install these files.
+
+**2026-12-12 MSK, HSTS stage 1:** production HTTPS now sends `max-age=604800` after successful controlled certificate renewal. No `includeSubDomains` or `preload`; HTTP/ACME is unchanged. Observe for seven days before the next approved increase. Fully unattended issuance remains a separate future observation. See the [operational acceptance index](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md).
