@@ -3198,3 +3198,496 @@ Live backend demonstration, а не вымышленное состояние UI
 5. management frontend остаётся клиентом, а не симулятором Redis.
 
 ---
+
+# 21. Стратегия тестирования
+
+Frontend-тесты должны защищать семантику интеграции и надёжность demo, а не соревноваться с глубиной backend-тестов.
+
+## 21.1 Выбор инструментов
+
+### Vitest — использовать сейчас
+
+Почему:
+
+- быстрый Vite-native unit/integration runner;
+- идеально подходит для чистых action policies, mappers, error normalization и query/application logic;
+- низкие затраты на настройку.
+
+Использовать для:
+
+- чистых model/policy tests;
+- тестов API facade с MSW;
+- composables/query behavior;
+- критичной для безопасности логики refresh coordinator.
+
+Можно ли удалить? Да, но замена не даст упрощения, поскольку test runner всё равно необходим.
+
+### Vue Test Utils — использовать сейчас, узко
+
+Почему:
+
+- поведение компонентов, которое нельзя доказать чистыми функциями;
+- валидация/представление форм;
+- диалоги/action states;
+- route-aware UI.
+
+Не монтировать каждый тривиальный badge/card. Предпочитать чистые тесты policy/mapping logic и несколько behavior tests компонентов.
+
+Можно ли удалить? Только если все component tests перенесены в Playwright, что было бы медленнее и менее сфокусировано.
+
+### MSW — использовать сейчас
+
+MSW — часть и mock development, и стратегии тестирования, а не дубликат только для тестов.
+
+Использовать для:
+
+- реалистичных HTTP statuses/body/delay;
+- auth cookie/session scenarios;
+- бизнес-ошибок;
+- list pagination;
+- idempotency/concurrency responses;
+- service-unavailable scenarios.
+
+Одни и те же handlers/fixture factories можно переиспользовать в разработке и тестах с настройкой для конкретного сценария.
+
+Можно ли удалить? Технически да, но тогда проекту понадобился бы другой network-level mock mechanism или дублированные fake clients. Это нарушило бы mock-first goal.
+
+### Playwright — использовать сейчас, узкая область
+
+Назначение: доказать, что четыре критичных demo-сценария реально работают в браузере.
+
+Core mock-mode E2E:
+
+- lifecycle Order с оплатой при получении;
+- Auth login/bootstrap/session или refresh behavior;
+- Notification dead job -> manual retry;
+- Shortener create -> detail/analytics.
+
+Дополнительные security/high-value E2E:
+
+- protected-route redirect;
+- обычный пользователь получает admin 403;
+- auth refresh failure возвращает на login.
+
+Real API smoke suite можно добавить после развёртывания backend, но она должна оставаться небольшой и учитывать окружение.
+
+Можно ли удалить? До публичной demo не рекомендуется. Browser routing/auth/dialog/copy/responsive interactions трудно достаточно доказать только unit tests.
+
+## 21.2 Что не следует интенсивно тестировать
+
+Избегать:
+
+- snapshots целых страниц;
+- pixel-perfect visual regression suite;
+- тестирования деталей реализации библиотек/фреймворков;
+- тривиальных getters;
+- каждого цвета badge;
+- дублирования backend domain-unit test matrices во frontend.
+
+Frontend action matrix получает достаточно тестов, чтобы гарантировать **соответствие UI gating известному подмножеству правил источника**, тогда как backend-тесты остаются авторитетными для полных инвариантов.
+
+## 21.3 Общие высокоценные тесты
+
+### Общий HTTP/error layer
+
+Проверять:
+
+- JSON error normalization;
+- network failure;
+- timeout/abort classification;
+- 429 + извлечение `Retry-After`;
+- отсутствие раскрытия raw response stack/HTML;
+- Bearer injection только при наличии токена;
+- credentials inclusion только там, где требуется/настроено.
+
+### Refresh coordinator
+
+Критичные тесты:
+
+1. три параллельных защищённых запроса получают 401;
+2. отправляется ровно один refresh request;
+3. все допустимые запросы повторяются один раз после успеха;
+4. failed refresh очищает auth один раз;
+5. refresh endpoint 401 не рекурсирует;
+6. 403 никогда не запускает refresh;
+7. reuse-detected error сохраняет безопасную причину logout.
+
+### Изоляция query cache
+
+После logout/переключения user на admin в mock demo:
+
+- authenticated query data предыдущей identity очищаются;
+- данные управления Order/Shortener другого пользователя не мелькают.
+
+## 21.4 Тесты Order
+
+Чистые тесты:
+
+- известные сочетания action policy;
+- fulfillment prepaid заблокирован без оплаты;
+- Complete оплаты при получении заблокирован без оплаты;
+- терминальные состояния не предлагают мутаций;
+- processing оплаты отключает новый Pay;
+- failed payment может предлагать retry там, где backend policy разрешает;
+- неизвестные/TBD сочетания случайно не включаются.
+
+Integration/component tests:
+
+- create form исключает total из запроса;
+- детерминированная preview total не становится авторитетным request total;
+- mutation отправляет стабильный idempotency key;
+- timeout retry переиспользует тот же key/payload;
+- изменённый payload существующей логической idempotency attempt не переиспользует старый ключ молча;
+- version conflict вызывает refetch и показывает callout;
+- history empty/loading/error/rendering.
+
+## 21.5 Тесты Auth
+
+- ошибка login invalid credentials общая;
+- токен не записывается в local/session storage;
+- bootstrap начинается с `unknown` и избегает краткого отображения protected content;
+- anonymous на protected route направляется на login;
+- admin guard работает как удобство;
+- server 403 всё равно отображает access denied;
+- подтверждение revoke сессии + invalidation;
+- logout-all очищает auth/query state;
+- session expiration показывает одну причину, а не поток toast;
+- внешний redirect query отклоняется/очищается.
+
+Тест может monkey-patch Storage APIs и проверять, что они не вызываются с bearer/refresh credentials.
+
+## 21.6 Тесты Notification
+
+- list filters сериализуют только согласованные query params;
+- job statuses точно соответствуют source enum;
+- универсальный badge `failed` не вводится;
+- retry action видно для `dead`, отсутствует для `sent/cancelled`;
+- порядок attempts timeline детерминирован;
+- provider 429/5xx/permanent errors отображаются безопасно;
+- ссылки event/job/attempt сохраняют ID;
+- Kafka DLQ navigation не появляется без контракта;
+- active-job polling останавливается на terminal status;
+- global stats block отсутствует при отключённой stats capability.
+
+## 21.7 Тесты Shortener
+
+- create request содержит только зафиксированный create DTO;
+- URL/alias frontend hints работают, но backend errors всё равно отображаются;
+- copy action объявляет успех;
+- delete требует подтверждения;
+- enable/disable UI зависит от capability окончательного update contract;
+- analytics mapper безопасно обрабатывает пустые/отсутствующие категории;
+- chart data и accessible table выводятся из одной view model;
+- rate-limit сохраняет ввод формы;
+- ни один code path не пытается запрашивать Redis/cache-inspection endpoint.
+
+## 21.8 CI frontend quality gate
+
+Baseline pipeline:
+
+```text
+install locked dependencies
+-> lint
+-> typecheck (vue-tsc)
+-> unit/component tests
+-> build
+-> Playwright mock smoke
+```
+
+Опционально после live deployment:
+
+```text
+-> small real-API smoke against dedicated demo environment
+```
+
+Никаких нестабильных timing thresholds или network-dependent public integration tests в обязательном pull-request pipeline.
+
+---
+
+# 22. Стратегия адаптивности
+
+UI ориентирован на desktop, поскольку это developer/admin environment, но должен оставаться удобным на phone/tablet без создания отдельного mobile product.
+
+## 22.1 Базовые breakpoints
+
+Frontend proposal:
+
+- compact/mobile: `< 640px`;
+- tablet/narrow desktop: `640–959px`;
+- desktop shell: `>= 960px`;
+- улучшения wide content: `>= 1280px`.
+
+Это implementation tokens, не backend constraints.
+
+## 22.2 Поведение оболочки
+
+### Desktop (`>=960`)
+
+- постоянный левый sidebar;
+- top/context header;
+- максимальная ширина основного контента зависит от типа страницы;
+- таблицы используют доступное горизонтальное пространство.
+
+### Narrow (`<960`)
+
+- sidebar становится drawer или верхним service switcher;
+- текущий сервис остаётся очевидным;
+- environment/backend status перемещается в компактный header/menu;
+- основное действие страницы остаётся видимым.
+
+### Mobile (`<640`)
+
+- одноколоночные формы;
+- таблицы либо:
+  - сохраняют горизонтальный scroll с закреплённым первым семантическим столбцом; либо
+  - превращаются в компактные record cards, когда это существенно улучшает usability;
+- не скрывать критичную информацию status/action;
+- диалоги используют почти полную ширину;
+- группы действий переносятся вертикально;
+- длинные UUID/URL визуально сокращаются, но сохраняют copy/full accessible title.
+
+## 22.3 Правила адаптивности по сервисам
+
+### Orders
+
+- список заказов может стать scrollable table вместо сопровождения двух независимых render implementations изначально;
+- строки item editor складываются на mobile;
+- detail action bar становится вертикальным/переносимым;
+- order/payment status остаются оба видимыми.
+
+### Auth
+
+- login/register forms ограничены max-width на desktop, полноширинная card на mobile;
+- sessions table может стать cards, поскольку device metadata естественно ориентированы на отдельные записи.
+
+### Notifications
+
+- operational attempts timeline естественно адаптивна;
+- job list может горизонтально прокручиваться;
+- фильтры становятся stacked/collapsible filter row;
+- event → jobs flow складывается вертикально на всех размерах.
+
+### Shortener
+
+- поля create card складываются;
+- длинные URL используют truncation + copy;
+- графики используют responsive container с фиксированной минимальной высотой;
+- analytics table доступна под/рядом с графиком.
+
+## 22.4 Без отдельного mobile scope
+
+Не добавлять:
+
+- переписывание приложения с bottom navigation;
+- touch gestures;
+- PWA/offline mode;
+- mobile push notifications;
+- альтернативный mobile API.
+
+Responsive означает удобное представление, а не второй frontend product.
+
+---
+
+# 23. Базовые требования доступности
+
+Цель: практическая инженерная основа, ориентированная на WCAG 2.2 AA, без заявления формальной сертификации.
+
+## 23.1 Семантическая структура
+
+- один landmark `main`;
+- настоящие `nav`, `header`, `aside` там, где уместно;
+- иерархия заголовков без пропуска уровней ради визуального стиля;
+- таблицы используют captions/headers для табличных данных;
+- формы используют настоящие labels, не только placeholders;
+- кнопки — кнопки, навигация — ссылки.
+
+## 23.2 Клавиатура и focus
+
+- каждое действие работает с клавиатуры;
+- видимый focus ring никогда не удаляется глобально;
+- modal/dialog корректно удерживает/восстанавливает focus;
+- service drawer/menu поддерживает keyboard navigation;
+- после destructive action или смены маршрута focus перемещается предсказуемо;
+- предоставить skip-to-main link в shell.
+
+## 23.3 Статус и цвет
+
+- status badges содержат text/icon/shape, никогда только цвет;
+- семантические цвета обеспечивают читаемый contrast;
+- error/success/warning states включают слова;
+- mock/live indicator окружения использует label в дополнение к цвету.
+
+## 23.4 Формы и валидация
+
+- `aria-invalid` и связь с ошибкой при уместности;
+- field-level validation появляется рядом с полем;
+- глобальная backend error не прикрепляется вводящим в заблуждение образом к одному полю;
+- первое неверное поле получает focus только когда это улучшает UX и не вызывает focus thrashing;
+- обязательные поля программно обозначены.
+
+## 23.5 Динамические изменения
+
+Использовать сдержанные live regions для:
+
+- успеха копирования в буфер;
+- toast notifications;
+- сообщения auth expiration;
+- фонового job status update, где значимо.
+
+Не объявлять каждый polling refresh или table rerender.
+
+## 23.6 Движение
+
+Соблюдать `prefers-reduced-motion`:
+
+- status transitions/fades сокращены/удалены;
+- существенная информация не передаётся только анимацией;
+- графики остаются понятными статически.
+
+## 23.7 Графики
+
+Canvas/SVG analytics visualization всегда имеет доступный аналог:
+
+- текстовый total;
+- структурированная таблица/список значений;
+- chart title/description;
+- keyboard-accessible toggle, если chart/table — отдельные виды.
+
+График — улучшение, а не единственное представление аналитики.
+
+## 23.8 Деструктивные действия
+
+- заголовок диалога называет ресурс/действие;
+- явный текст destructive button (`Delete link`, `Log out all sessions`), не универсальный `OK`;
+- отмена всегда доступна;
+- не требовать ввода длинных ID для рутинных demo-действий; это добавило бы трение без пользы для риска.
+
+---
+
+# 24. Вопросы безопасности
+
+Security decisions особенно строги, поскольку Auth Service сам является security project, а все остальные сервисы могут потреблять его access tokens.
+
+## 24.1 Обращение с токенами
+
+- refresh token никогда не хранится в localStorage/sessionStorage/Pinia/IndexedDB;
+- production browser refresh token — `HttpOnly` cookie под контролем Auth backend;
+- access token живёт только в памяти;
+- raw token values никогда не отображаются в DOM, console logs, analytics или errors;
+- без JWT в URL/query/hash;
+- без client-side token debugging panel в production demo.
+
+## 24.2 Cookies, CSRF и CORS
+
+Необходимое межсервисное решение до live auth:
+
+- Auth refresh/logout cookie domain/path;
+- `SameSite` policy;
+- разрешённые frontend origins;
+- credentials behavior;
+- CSRF mitigation для cookie-authenticated state changes.
+
+CORS:
+
+- явный allowlist `https://zolotoy.dev` и необязательного `https://demo.zolotoy.dev`;
+- никогда `Access-Control-Allow-Origin: *` с credentialed Auth requests;
+- resource API, получающие Bearer token, всё равно используют явную origin policy.
+
+Если API topology позже перенесена за same-origin reverse proxy, сложность CORS снижается, но это не требуется для начальной static frontend architecture.
+
+## 24.3 Базовая CSP и XSS
+
+Deployment должен отправлять разумную Content Security Policy, настроенную под фактические assets и observability links.
+
+Принципы:
+
+- никаких произвольных inline scripts;
+- никаких `eval`-style dependencies;
+- избегать `v-html`; если неизбежно, явно очищать с проверенной библиотекой;
+- notification payload/template content рендерится как data/text, а не доверенный HTML;
+- backend messages — текст, никогда не вставлять как HTML;
+- внешние ссылки используют безопасный `rel="noopener noreferrer"`, где применимо.
+
+## 24.4 Vite environment variables публичны
+
+Любое значение `VITE_*` включается в browser bundle и должно считаться публичной конфигурацией.
+
+Разрешённые примеры:
+
+- API base URLs;
+- публичные docs/GitHub/Grafana links;
+- API mode;
+- feature capability flags.
+
+Запрещено:
+
+- DB credentials;
+- JWT private key;
+- service tokens;
+- provider secrets;
+- Cloudflare API token;
+- Grafana admin password.
+
+Секреты остаются на стороне server/infrastructure.
+
+## 24.5 Авторизация
+
+- route guards — только UX;
+- каждая защищённая backend operation всё равно должна применять authorization;
+- роль выводится из доверенного auth result/access token, проверенного backend, а не request body;
+- frontend никогда не меняет роль для разблокировки действия;
+- Order ownership и Shortener ownership — backend decisions, а не client filters.
+
+## 24.6 Open redirects
+
+Auth query `redirect` после login принимает только внутренние router destinations.
+
+Shortener намеренно перенаправляет наружу, но validation destination происходит в backend при создании ссылки; management frontend не должен добавлять скрытый server-side preview request.
+
+## 24.7 Безопасность URL Shortener
+
+- frontend URL validation — только удобство;
+- без preview/title screenshot fetch, избегая новой SSRF-capable backend feature;
+- `javascript:`/`data:` input отклоняется в frontend hints, backend остаётся authority;
+- внешняя цель открывается с ожидаемым browser behavior;
+- frontend не отображает/не хранит raw IP analytics.
+
+## 24.8 Данные Notification
+
+- provider/template error codes отображаются как текст;
+- без raw provider secrets;
+- избегать ненужного раскрытия recipients в списках;
+- не рендерить произвольный notification HTML payload;
+- без stack traces.
+
+## 24.9 Конфиденциальность ошибок
+
+Никогда не отображать:
+
+- SQL errors;
+- Go panic/stack trace;
+- filesystem paths;
+- Authorization header;
+- raw cookies;
+- provider request body, содержащий чувствительную информацию.
+
+В development raw response может быть доступен через browser devtools, но UI copy остаётся безопасным и нормализованным.
+
+## 24.10 Безопасность зависимостей
+
+- lockfile закоммичен;
+- dependency updates проверяются;
+- избегать большой поверхности UI-зависимостей;
+- CI dependency/vulnerability audit по политике репозитория;
+- не копировать private/internal Ozon packages в публичный проект;
+- лицензии публичных зависимостей совместимы с распространением проекта.
+
+## 24.11 Безопасность mock
+
+- mock mode должен быть визуально очевидным;
+- mock credentials намеренно фиктивные/публичные;
+- mock bundle не содержит production secret;
+- mock scenario не должен случайно вызывать live mutation endpoints: API mode config имеет один источник и проверяется при startup/tests;
+- production/live deployment не должен предоставлять destructive scenario reset controls.
+
+---
