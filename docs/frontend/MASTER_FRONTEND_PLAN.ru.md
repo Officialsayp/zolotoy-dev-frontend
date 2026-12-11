@@ -2168,3 +2168,251 @@ Backend job хранит `recipient`; operational UI нужна достаточ
 Детерминированное mock time следует привязать к фиксированным часам/scenario epoch, чтобы `next_attempt_at` и attempt history случайно не сдвигались после каждого refresh.
 
 ---
+
+# 17. План frontend URL Shortener
+
+## 17.1 Цель frontend
+
+Shortener UI — компактная консоль управления и аналитики. Она демонстрирует внешне наблюдаемые последствия производительного дизайна backend, не притворяясь, что браузер видит внутреннее состояние Redis/singleflight.
+
+Core UI:
+
+- создать короткий URL;
+- необязательный custom alias;
+- необязательный expiration;
+- копировать/открывать redirect URL;
+- перечислять и изучать собственные ссылки, где доступно ownership;
+- enable/disable;
+- логическое удаление;
+- аналитика по day/referrer/device;
+- ясное поведение rate-limit/error/expiration.
+
+Она не должна становиться клоном Bitly.
+
+## 17.2 Маршруты и страницы
+
+### `/shortener` — dashboard управления ссылками
+
+Для минимизации scope объединить:
+
+- компактную create panel/card;
+- список ссылок;
+- изначально без отдельного маршрута `/new`.
+
+Поля создания точно из источника:
+
+- `url`;
+- `custom_alias` необязательный;
+- `expires_at` необязательный.
+
+Frontend-валидация отражает документированные правила:
+
+- схема `http`/`https`;
+- custom alias 4–32 chars;
+- alphanumeric + `-`/`_`;
+- можно предупреждать об очевидно зарезервированных aliases, если reserved list общий/настроен, но backend остаётся авторитетным.
+
+Без URL preview/title fetcher: источник явно избегает этой функции и отмечает, что она внесла бы SSRF concerns.
+
+Рекомендуемые поля списка, в зависимости от DTO:
+
+- short code/short URL;
+- original URL сокращённый с доступным полным title/copy;
+- status;
+- expiration;
+- created at;
+- actions.
+
+**Не** показывать click count в списке, если list DTO фактически его не содержит; не выполнять N analytics requests только для украшения каждой строки.
+
+### `/shortener/:linkId` — детали ссылки + аналитика
+
+Секции:
+
+1. **Link metadata**
+   - code;
+   - short URL + copy/open;
+   - original URL;
+   - status;
+   - expiration;
+   - created/updated time;
+   - version, если response содержит.
+
+2. **Management actions**
+   - enable/disable;
+   - логическое удаление;
+   - обновление полей только в объёме окончательного PUT DTO.
+
+3. **Analytics**
+   - total clicks;
+   - clicks by day;
+   - referrer domains;
+   - device categories (`mobile`, `desktop`, `bot`, `unknown`).
+
+4. **Ссылки на механизмы backend**
+   - Grafana для cache hit/miss, redirect latency и analytics queue/drop metrics;
+   - ссылка на performance report в репозитории при настройке.
+
+Внутренний Redis-key inspector не является частью UI.
+
+## 17.3 UX результата создания
+
+После успешного `POST /api/v1/links`:
+
+- заметно показать возвращённый `short_url`;
+- кнопка copy с доступным объявлением успеха;
+- `Open` в новой вкладке;
+- ссылка на detail page;
+- без confetti/marketing treatment; сохранять технический характер.
+
+**Frontend proposal — not fixed by backend specification:** production short redirect hostname — `s.zolotoy.dev`, management UI остаётся `zolotoy.dev/shortener`. Backend response `short_url` авторитетен, и frontend не должен реконструировать его, если API уже возвращает.
+
+## 17.4 Статус ссылки и действия управления
+
+Источник определяет семантику active/expiry/disabled/deleted, но не предоставляет полный явный management status enum в разделе API.
+
+**TBD / requires API contract decision:** окончательный status enum и update request DTO.
+
+Frontend не должен превращать угаданный enum в сгенерированные доменные предположения до стабилизации OpenAPI.
+
+Известное поведение:
+
+- active + not expired -> redirect;
+- expired -> unavailable (`404` или `410`, policy TBD);
+- disabled/deleted -> unavailable (`404`/`410` policy TBD);
+- management API может показывать точное состояние, даже если публичный redirect намеренно скрывает различия.
+
+Management actions:
+
+- Disable: подтверждение необязательно в зависимости от обратимости; обычно не нужен destructive dialog при лёгкой обратимости, но требуется ясное изменение статуса;
+- Enable: непосредственная мутация с loading state;
+- Logical Delete: требуется destructive confirmation;
+- Update: только поля, принятые окончательным PUT contract.
+
+### PROPOSED CONTRACT для PUT — не источник истины
+
+Возможная будущая форма запроса:
+
+```text
+url?          # only if destination editing is deliberately supported
+expires_at?
+status?       # or explicit enable/disable command alternative
+version?      # if optimistic locking is used in public API
+```
+
+Не реализовывать эту точную форму до выбора backend.
+
+## 17.5 Демонстрация redirect
+
+Browser UI может демонстрировать redirect через:
+
+- `Open short URL` в новой вкладке;
+- предоставить `Copy`;
+- показать небольшое пояснение, что redirect — hot path сервиса и management UI не участвует в redirect request.
+
+Не вызывать `GET /{code}` через JSON API client в ожидании redirect DTO. Browser navigation должна проверять реальную семантику redirect.
+
+В mock mode прямая browser navigation на перехватываемый MSW redirect может различаться по окружению. Если точная внешняя навигация не может надёжно мокироваться, demo page может использовать маркированный simulated redirect result, а E2E tests проверять handler semantics на mock boundary. Должно оставаться ясно, что real mode использует HTTP 302.
+
+## 17.6 UI аналитики
+
+Предпочтительное представление:
+
+- верхняя метрика: total clicks;
+- line chart: clicks by day;
+- horizontal bar/list: top referrer domains;
+- bar/donut только при пользе: device categories;
+- каждый график имеет соседнее или переключаемое table/text representation.
+
+Использовать Chart.js только здесь (и потенциально Notification при последующем обосновании), оставляя остальной frontend свободным от charting dependencies.
+
+**TBD / requires API contract decision:** точная форма response `GET /links/{id}/analytics`.
+
+Frontend proposal — not fixed by backend specification:
+
+```text
+LinkAnalyticsDto
+- total_clicks
+- by_day: [{ date, clicks }]
+- by_referrer: [{ referrer_domain, clicks }]
+- by_device: [{ device_type, clicks }]
+```
+
+Это естественно сопоставляется с aggregate dimensions источника, но должно быть утверждено в OpenAPI.
+
+## 17.7 Не визуализировать внутренности Redis
+
+Без core UI widgets, таких как:
+
+- `Redis key: link:Ab3...`;
+- вручную редактируемый cache TTL;
+- состояние singleflight lock;
+- топология cache nodes;
+- фальшивый cache hit badge на каждый browser click.
+
+Эти концепции — внутреннее поведение backend, и никакой management API их не предоставляет.
+
+Вместо этого показать их **наблюдаемое подтверждение** через:
+
+- ссылку Grafana;
+- документированный performance report;
+- redirect behavior в demo scenarios;
+- внешние load-test/demo instructions.
+
+Это честнее и ценнее на интервью.
+
+## 17.8 UX expiration/unavailable
+
+Management UI может показывать точные метки `Expired`, `Disabled`, `Deleted`, если metadata DTO их предоставляет.
+
+Public redirect behavior остаётся backend policy:
+
+- `404` для всех unavailable links благоприятен для privacy;
+- `410` для expired/deleted — другая допустимая policy.
+
+**TBD:** выбрать один публичный контракт и документировать его. Frontend management UI не обязан имитировать публичную неразличимость состояний.
+
+## 17.9 UX rate limiting
+
+При `429` от create или management mutation:
+
+- сохранить текущую форму/данные;
+- показать inline/top callout;
+- показать безопасное время повтора при наличии `Retry-After`;
+- не отправлять автоматически множество повторов;
+- mock fixture включает детерминированное rate-limit recovery.
+
+## 17.10 Интеграция ownership/auth
+
+Схема имеет nullable `owner_id`, а источник обсуждает per-user/IP rate limiting, но management authentication/ownership policy не полностью закреплена.
+
+**TBD / requires API contract decision:**
+
+- требуют ли все management endpoints Auth Service;
+- существуют ли anonymous links в production demo;
+- выводится ли owner ID из JWT или request;
+- authorization behavior для чужих ссылок.
+
+Frontend proposal для интегрированного zolotoy.dev:
+
+- authenticated user владеет management links;
+- resource API выводит owner из Auth principal вместо доверия редактируемому клиентом owner ID;
+- mock mode поддерживает детерминированный demo principal.
+
+Это только integration proposal; не реализовывать backend ownership assumptions до закрепления контрактов.
+
+## 17.11 Mock-сценарии Shortener
+
+- `shortener-happy-active`;
+- `shortener-analytics-populated`;
+- `shortener-analytics-empty`;
+- `shortener-disabled`;
+- `shortener-expired`;
+- `shortener-alias-conflict`;
+- `shortener-rate-limited`;
+- `shortener-not-found`;
+- `shortener-service-unavailable`.
+
+Ни один mock scenario не утверждает, что показывает внутреннюю истину Redis. Ссылка `Performance demo` на документацию может объяснять воспроизведение cache miss/hit/singleflight в live backend.
+
+---
