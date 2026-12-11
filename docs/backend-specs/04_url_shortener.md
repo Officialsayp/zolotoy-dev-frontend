@@ -1,5 +1,7 @@
 # URL Shortener + Analytics — портфолио-проект для Go Backend / Ozon Tech
 
+**Русский** · [English](04_url_shortener.en.md)
+
 > **Назначение файла:** самостоятельный source of truth для отдельного диалога по URL Shortener. Это маленький сервис, в котором основная ценность — hot read path, Redis cache, cache stampede, singleflight, rate limiting, key generation, performance measurement и eventual analytics.
 
 ## 1. Зачем нужен этот проект

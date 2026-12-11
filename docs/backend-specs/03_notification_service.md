@@ -1,5 +1,7 @@
 # Notification Service — портфолио-проект для Go Backend / Ozon Tech
 
+**Русский** · [English](03_notification_service.en.md)
+
 > **Назначение файла:** самостоятельный source of truth для отдельного диалога по Notification Service. Проект должен демонстрировать асинхронную обработку, Kafka, гарантии доставки, идемпотентных consumers, retries, DLQ, worker concurrency и operational visibility.
 
 ## 1. Зачем нужен этот проект

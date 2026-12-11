@@ -515,7 +515,7 @@ scheduler/claimer
 - no goroutine leaks;
 - graceful shutdown;
 - `WaitGroup`/`errgroup`;
-- no concurrent append/map writes without synchronization;
+- no concurrent `append/map write` without synchronization;
 - `go test -race`.
 
 ### Backpressure

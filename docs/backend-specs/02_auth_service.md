@@ -1,5 +1,7 @@
 # Auth Service — портфолио-проект для Go Backend / Ozon Tech
 
+**Русский** · [English](02_auth_service.en.md)
+
 > **Назначение файла:** самостоятельное техническое задание и source of truth для отдельного диалога по Auth Service. Цель — показать security engineering, работу с сессиями, JWT, Redis, PostgreSQL, rate limiting и аккуратный API, а не написать собственный аналог Keycloak.
 
 ## 1. Зачем нужен этот проект
