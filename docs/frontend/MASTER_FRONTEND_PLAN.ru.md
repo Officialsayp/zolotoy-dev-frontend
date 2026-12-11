@@ -4321,3 +4321,299 @@ Light/dark запланированы через tokens. Для сохранен
 Если backend возвращают стандартные request/trace identifiers, решить имена headers и предоставляет ли UI copy/search link.
 
 ---
+
+# 27. Definition of Done — frontend в целом
+
+Frontend zolotoy.dev завершён в целом, когда выполнены все следующие условия.
+
+## Архитектура
+
+- используется одна Vue 3 + TypeScript + Vite SPA;
+- Vue Router владеет четырьмя лениво загружаемыми модулями сервисов;
+- без нового документированного требования не введены микрофронтенды, SSR/Nuxt или дублирующие SPA сервисов;
+- структура репозитория следует feature/service modules и небольшому shared layer;
+- именование файлов — kebab-case;
+- README объясняет build/run/mock/live behavior.
+
+## Назначение и представление
+
+- `/` — технический service dashboard, а не дубликат личного портфолио;
+- каждый сервис сообщает своё backend engineering purpose одним коротким описанием;
+- визуальный язык согласован между четырьмя модулями;
+- frontend остаётся вторичным относительно механизмов backend;
+- внутренние Ozon UI/library не копируются.
+
+## Архитектура API
+
+- компоненты никогда не импортируют mock fixtures/handlers;
+- UI вызывает module query/application layer;
+- module API facade изолирует transport DTO;
+- shared HTTP layer нормализует transport errors/auth/timeouts;
+- mock и real используют один frontend API facade;
+- нерешённые backend-контракты — явные capability/TBD points, а не скрытые предположения.
+
+## Mock-first
+
+- приложение полностью работает в mock mode без запущенных Go services;
+- существует детерминированный scenario reset;
+- fixtures имеют стабильные ID/времена;
+- validation/business/auth/conflict/rate-limit/5xx/unavailable scenarios воспроизводимы;
+- режим явно отмечен `Mock` или `Live`;
+- mock mode никогда случайно не изменяет live endpoints.
+
+## OpenAPI
+
+- временные ручные API types ограничены adapter boundaries;
+- после стабилизации backend-контракта TS API DTO генерируются из OpenAPI;
+- generated files воспроизводимы и никогда не редактируются вручную;
+- UI/view models остаются отдельными там, где presentation требует преобразования.
+
+## Аутентификация/безопасность
+
+- refresh token никогда не доступен для чтения JavaScript в live browser design;
+- access token только в памяти;
+- без bearer/refresh tokens в local/session storage;
+- параллельные 401 используют одну refresh operation;
+- 403 не запускает refresh;
+- logout очищает authenticated query state;
+- CORS/CSRF/cookie policy документирована до live auth;
+- никакой secret не хранится в `VITE_*` environment variables;
+- backend errors очищены.
+
+## UX/обработка ошибок
+
+- loading, empty, not-found, forbidden, rate-limit, server-unavailable и domain-error states существуют там, где применимы;
+- неизвестный результат идемпотентной команды можно корректно повторить;
+- destructive operations требуют соответствующего подтверждения;
+- raw stack/SQL/provider secret content никогда не отображается.
+
+## Качество
+
+- strict TypeScript проходит;
+- lint проходит;
+- unit/component tests проходят;
+- Playwright critical mock demos проходят;
+- production build проходит из clean checkout;
+- нет критичных console errors в обычных demo flows;
+- responsive behavior работает от mobile до desktop;
+- присутствуют keyboard/focus baseline и доступные альтернативы графикам.
+
+## Deployment/demo
+
+- HTTPS deployment работает;
+- API mode и backend health понятны;
+- ссылки OpenAPI/GitHub/Grafana появляются только при настройке;
+- существует минимум одно короткое воспроизводимое interview demo на сервис;
+- demo можно сбросить без ручной подготовки БД.
+
+---
+
+## Инварианты завершения работы Codex/репозитория
+
+- все шесть implementation prompts работают с одним репозиторием;
+- Foundation — единственный этап, которому разрешено создавать глобальные tooling/structure с нуля;
+- более поздние задачи сначала изучают и переиспользуют существующие shell/router/UI/API/mock/test infrastructure;
+- применимые repository instructions соблюдены;
+- ни одна задача не зависит от ручного копирования файлов, когда доступно редактирование репозитория;
+- ни одна задача не выполняет commit/push без явной инструкции пользователя;
+- итоговые изменения worktree объясняются scope задачи;
+- посторонние пользовательские изменения сохранены;
+- проверки, заявленные как успешные, реально выполнялись;
+- недоступные проверки явно документированы с attempted command и причиной.
+
+# 28. Definition of Done — frontend каждого сервиса
+
+## 28.1 Order Service frontend DoD
+
+Frontend Order завершён, когда:
+
+- список использует server/keyset pagination adapter;
+- форма создания реализует только поля источника и никогда не отправляет client total;
+- detail показывает items, total, delivery/comment, order status, payment status и payment method;
+- history endpoint представлен после фиксации DTO;
+- доступность действий исходит из централизованной policy;
+- fulfillment неоплаченного prepaid заблокирован в UI;
+- неоплаченный `Complete` при оплате при получении отключён/объяснён, а backend rejection можно продемонстрировать;
+- терминальные заказы не имеют mutation actions;
+- Create/Pay/Cancel реализуют lifecycle idempotency key;
+- timeout/unknown result поддерживает same-key retry;
+- idempotency conflict имеет отдельный UX;
+- version conflict вызывает refetch и просит пользователя изучить последнее состояние;
+- интеграция Buyer/service role явная и не выдумывает Auth operator role;
+- нерешённые cancellation/refund/early-pay states остаются disabled/TBD, а не угадываются;
+- mock scenarios O1–O6 детерминированы;
+- высокоценные policy/idempotency/concurrency tests проходят.
+
+## 28.2 Auth Service frontend DoD
+
+Frontend Auth завершён, когда:
+
+- маршруты register/login/profile/sessions/admin существуют;
+- auth bootstrap имеет состояние `unknown` и не показывает кратковременно protected data;
+- access token только в памяти;
+- refresh token моделируется как HttpOnly cookie в live design;
+- refresh/logout используют credentialed browser calls по окончательному контракту;
+- параллельные protected 401 вызывают один refresh request;
+- исходные запросы повторяются не более одного раза;
+- 403 приводит к access denied без refresh;
+- failed/revoked/reuse refresh очищает auth и authenticated caches;
+- sessions list/revoke и logout-all работают;
+- admin-only example обеспечивается route UX и backend response;
+- общий invalid credentials избегает деталей, облегчающих enumeration;
+- состояние rate limit обрабатывается;
+- значения токенов не рендерятся/логируются/сохраняются;
+- mock scenarios A1–A6 воспроизводимы;
+- refresh coordinator и route guard tests проходят.
+
+## 28.3 Notification Service frontend DoD
+
+Frontend Notification завершён, когда:
+
+- список точно отображает source statuses;
+- фильтры status/channel/event-type используют согласованные API parameters или остаются mock proposal до согласования;
+- keyset pagination работает;
+- job detail ясно показывает event origin, job state и упорядоченные attempts;
+- provider status/error/latency безопасны и читаемы;
+- active jobs могут refresh/poll без выдуманного WebSocket;
+- Retry доступен только для одобренного backend состояния, core default `dead`;
+- retry confirmation сохраняет операционную оговорку о duplicate external side effect;
+- Kafka DLQ и dead delivery jobs явно различены;
+- Kafka DLQ page не существует без API;
+- in-app global statistics появляются только при реальном stats contract; иначе используется Grafana;
+- marketing/campaign/email-editor scope отсутствует;
+- детерминированные N1–N6 demos работают;
+- тесты проверяют retry visibility, точные статусы, прекращение polling и отсутствие fake DLQ/stats UI.
+
+## 28.4 URL Shortener frontend DoD
+
+Frontend Shortener завершён, когда:
+
+- create использует точный контракт `{url,custom_alias?,expires_at?}`;
+- возвращённый `short_url` можно скопировать/открыть;
+- management list использует keyset adapter и не выполняет per-row analytics N+1 calls;
+- detail показывает metadata/status/expiry;
+- enable/disable/update реализованы только после фиксации PUT DTO;
+- logical delete имеет destructive confirmation;
+- public redirect проверяется через browser URL, а не трактуется как JSON management API;
+- аналитика показывает total/by-day/referrer/device из согласованного response;
+- графики имеют доступные table/text equivalents;
+- существуют expiration, alias conflict, rate limit, empty analytics и not-found states;
+- ownership/auth следует окончательному backend contract;
+- Redis/singleflight/cache inspector не выдуман;
+- ссылки Grafana/performance вместо этого передают backend mechanics;
+- детерминированные S1–S6 demos работают там, где доступны релевантные контракты;
+- create/analytics/status/error tests проходят.
+
+---
+
+## 28.5 Общий Definition of Done — каждая задача Codex по сервису
+
+Задача сервиса завершена только при выполнении всех условий:
+
+- запрошенная функциональность данного этапа сервиса реализована в реальных файлах репозитория;
+- поведение соответствует backend MD сервиса и этому мастер-плану;
+- существующая архитектура репозитория переиспользуется вместо пересоздания;
+- детерминированные mocks делают реализованное service demo пригодным к использованию без backend;
+- Vue pages/components не импортируют fixtures напрямую;
+- service operations проходят через одобренные application/query/API/transport boundaries;
+- loading state существует, где запросы могут ожидать;
+- empty state существует, где collections/data могут быть пустыми;
+- релевантные error/unauthorized/forbidden/conflict/rate-limit states существуют;
+- responsive behavior проверено на desktop, tablet и mobile, включая длинные ID/URL и tables/timelines/charts;
+- semantic/accessibility baseline сохранён;
+- релевантные тесты добавлены/обновлены;
+- lint проходит, если существует lint script;
+- typecheck проходит, если доступен;
+- релевантные тесты проходят;
+- production build проходит;
+- любой обязательный релевантный E2E subset проходит, либо ограничение среды явно документировано;
+- `git diff`/`git status` изучены после реализации;
+- посторонние файлы не изменены задачей, кроме минимальных явно указанных blocker fixes;
+- README/config/docs обновлены, если изменились runtime behavior или environment configuration;
+- commit/push не происходит без явной инструкции пользователя.
+
+## 28.6 Definition of Done — задача Final Integration Codex
+
+Final integration завершена, когда:
+
+- все четыре маршрута сервисов работают внутри одной оболочки;
+- navigation/service switcher/breadcrumb behavior согласовано;
+- shared components переиспользованы там, где оправдано, а service-specific components остаются локальными при различиях семантики;
+- не осталось ненужных дублирующихся HTTP clients, error models, mock bootstraps, design tokens или layouts;
+- выбор mock/live глобально согласован и не требует редактирования Vue-компонентов;
+- mock mode не может случайно вызвать live mutations через ошибки конфигурации, покрываемые запланированными safeguards;
+- Auth integration и cross-service 401/403/query-cache behavior согласованы с окончательными доступными контрактами;
+- backend role vocabulary сохраняет соответствие источнику;
+- глобальная обработка ошибок согласована с сохранением service-specific domain codes;
+- desktop/tablet/mobile regression pass завершён;
+- accessibility baseline проверен для forms, dialogs, tables, charts и keyboard navigation;
+- полный lint проходит;
+- полный typecheck проходит;
+- полный unit/component test suite проходит;
+- релевантный полный Playwright/E2E suite проходит, где позволяет среда;
+- production build проходит;
+- dead/unreferenced code, введённый этими frontend stages, удалён, где безопасно;
+- README и `.env.example`/эквивалент точно описывают install, mock, real, test и build usage;
+- deployment topology/config остаётся согласованной с разделом 5;
+- итоговый `git diff` содержит только предполагаемую frontend-работу и явно документированные blocker fixes;
+- никакая новая продуктовая функция или redesign не добавлены при integration.
+
+---
+
+# Финальная проверка перед промптами выполнения Codex
+
+## CHECK 1 — Соответствие источникам
+
+**PASS.** Требования конкретных сервисов и пробелы контрактов из первого мастер-плана сохранены. Правила backend MD остаются приоритетнее удобства frontend/репозитория.
+
+## CHECK 2 — Межсервисная согласованность
+
+**PASS.** Одна SPA, один репозиторий, одна оболочка, одна общая UI/error/API/mock/config foundation, одна стратегия именования/тестирования. Более поздние prompts явно переиспользуют предыдущую работу в репозитории.
+
+## CHECK A — Выполнимость для Codex
+
+**PASS.** Каждый prompt инструктирует Codex изучить репозиторий, вывести компактный inventory `CREATE/MODIFY/PRESERVE`, затем напрямую редактировать реальные файлы и выполнять проверки. Prompts не являются запросами «сгенерировать фрагменты кода для ручного копирования».
+
+## CHECK B — Последовательная согласованность
+
+**PASS.** Prompt 00 владеет глобальной foundation. Prompts 01–04 явно предполагают наличие предыдущих этапов и запрещают пересоздание глобального tooling. Prompt 05 предполагает наличие всех модулей сервисов и не добавляет новый product scope.
+
+## CHECK C — Проверка
+
+**PASS.** Каждая задача имеет обязательный цикл implement → checks → inspect failures → fix → rerun. Задача не может заявлять успех проверок, которые реально не выполнялись.
+
+## CHECK D — Контроль scope
+
+**PASS.** Приоритет источников, дисциплина зависимостей, сохранение dirty worktree, запрет деструктивных Git-действий, Rule of Three и явные правила no-redesign/no-backend-expansion ограничивают локальные задачи.
+
+## Примечание по проверке для Codex
+
+Актуальное для исходного документа руководство OpenAI Codex поддерживает локальные инструкции агентов в репозитории, например `AGENTS.md`, и подчёркивает настроенные среды разработки, надёжные тесты и изучение фактических terminal/test results. Поэтому этот план требует от Codex обнаруживать scoped repository instructions и выполнять собственные команды проверки репозитория вместо предположений о соглашениях. Это руководство по workflow Codex, не backend contract.
+
+Использованные для этой адаптации Codex ссылки на рабочий процесс:
+
+- OpenAI — Introducing Codex: https://openai.com/index/introducing-codex/
+- OpenAI — Unrolling the Codex agent loop: https://openai.com/index/unrolling-the-codex-agent-loop/
+
+---
+
+# CHANGELOG — второй проход, оптимизированный для Codex
+
+Относительно предыдущего `MASTER_FRONTEND_PLAN.md`:
+
+1. **Цель выполнения изменена с универсальной реализации на выполнение Codex в репозитории.** Документ теперь предполагает, что Codex редактирует один реальный Git-репозиторий вместо возврата кода для копирования.
+2. **Приоритет источников явный:** backend MD → master plan → repository state/instructions → service prompt → local Codex choice.
+3. **Добавлено обязательное предварительное изучение репозитория**, включая `package.json`, lockfile/package manager, router, shared UI/API/mocks/tests/config/docs, `git status`, dirty worktree и применимые `AGENTS.md`.
+4. **Добавлен inventory реализации `CREATE / MODIFY / PRESERVE / CONTRACT-TBD`** до редактирования.
+5. **Добавлена безопасность работы с Git:** сохранять пользовательские изменения, изучать diff, без деструктивных Git-команд, без commit/push без явного запроса.
+6. **Монолитные implementation phases заменены шестью последовательными задачами Codex:** Foundation, Order, Auth, Notification, Shortener, Final Integration.
+7. **Добавлен отдельный Foundation prompt**, владеющий только общими shell/design/API/mock/test/tooling и явно исключающий бизнес-логику сервисов.
+8. **Сохранена обязательная последовательность Order-before-Auth**, при этом Foundation предоставляет только минимальную общую auth-capability boundary; полное межсервисное auth binding проверяется позднее.
+9. **Принятие OpenAPI сделано постепенным по сервисам**, а не одной поздней глобальной migration phase.
+10. **Добавлен обязательный цикл проверки** с использованием фактических скриптов репозитория: lint, typecheck, tests, build и релевантные E2E; ограничения среды должны сообщаться точно.
+11. **Добавлены дисциплина зависимостей и Rule-of-Three scope controls**, чтобы предотвращать дрейф framework/library по модулям и преждевременные абстракции.
+12. **Расширен DoD** целостностью репозитория, детерминированными mocks, responsive/a11y verification, фактическим выполнением команд и изучением git diff.
+13. **Добавлен Final Integration prompt** только для cross-service consistency, regression, documentation и deployment readiness — без новых product features/redesign.
+14. **Все исходные требования frontend конкретных сервисов и backend TBD остаются сохранёнными.**
+
+---
