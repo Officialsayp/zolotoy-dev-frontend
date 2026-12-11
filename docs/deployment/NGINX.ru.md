@@ -49,3 +49,5 @@ Worker и исторический Caddy остаются fixtures для routin
 Как выше, проверьте двухфайловый профиль в fixture и реальном wrapper, установите вместе с root-only backup и автоматическим rollback, проверьте bytes и live routes, только затем merge. Content deploy не устанавливает эти файлы.
 
 > Примечание о границах исторического текста: после C3 были приняты E2 и F4. Актуальные сведения о CSP/HSTS, gzip и drift — в [инфраструктурном индексе](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md).
+
+**2026-12-12 МСК, этап HSTS 1:** production HTTPS теперь отправляет `max-age=604800` после успешного контролируемого продления сертификата. Без `includeSubDomains` и `preload`; HTTP/ACME без изменений. Наблюдать семь дней перед следующим согласованным увеличением. Полностью автономная выдача остаётся отдельным будущим наблюдением. См. [индекс эксплуатационной приёмки](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.ru.md).
