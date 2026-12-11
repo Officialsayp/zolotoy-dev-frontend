@@ -454,3 +454,431 @@ MSW перехватывает те же браузерные запросы, к
 Для этого проекта Vue SFC + `<script setup lang="ts">` намеренно выбраны вместо корпоративного TSX-правила конвенции, потому что это проще, стандартно для публичной экосистемы Vue и лучше соответствует требованию вторичности frontend. Nuxt отклонён, поскольку SSR/SEO не нужны.
 
 ---
+
+# 5. Топология URL/развёртывания
+
+## Маршруты frontend
+
+Выбранная пользовательская топология:
+
+```text
+https://zolotoy.dev/
+https://zolotoy.dev/orders
+https://zolotoy.dev/orders/new
+https://zolotoy.dev/orders/:orderId
+https://zolotoy.dev/auth/login
+https://zolotoy.dev/auth/register
+https://zolotoy.dev/auth/profile
+https://zolotoy.dev/auth/sessions
+https://zolotoy.dev/auth/admin
+https://zolotoy.dev/notifications
+https://zolotoy.dev/notifications/:notificationId
+https://zolotoy.dev/notifications/events/:eventId
+https://zolotoy.dev/shortener
+https://zolotoy.dev/shortener/:linkId
+```
+
+Оболочка — одна SPA. Fallback для deep links должен обслуживать `index.html` для frontend-маршрутов.
+
+## Хосты API
+
+**Frontend proposal — not fixed by backend specification:** использовать плоскую структуру поддоменов API сервисов:
+
+```text
+https://order-api.zolotoy.dev
+https://auth-api.zolotoy.dev
+https://notification-api.zolotoy.dev
+https://shortener-api.zolotoy.dev
+```
+
+Почему это предпочтительнее `api.order.zolotoy.dev`:
+
+- проще топология DNS/TLS;
+- яснее идентификация хоста в логах и browser devtools;
+- нет управления сертификатами/DNS для вложенных поддоменов;
+- сохраняется точный существующий путь `/api/v1/...` каждого backend.
+
+Таким образом, Order остаётся `https://order-api.zolotoy.dev/api/v1/orders`, Auth — `https://auth-api.zolotoy.dev/api/v1/auth/login` и т. д.
+
+## Хост коротких redirect
+
+**Frontend proposal — not fixed by backend specification:** настроить публичный базовый URL Shortener как:
+
+```text
+https://s.zolotoy.dev/{code}
+```
+
+MD фиксирует путь redirect `GET /{code}`, но не хост. Это даёт реалистичный компактный хост коротких URL без изменения семантики management API.
+
+## Cloudflare/DNS/HTTPS
+
+Рекомендуемая простая модель:
+
+- Cloudflare управляет DNS и TLS edge;
+- один VPS/reverse proxy может размещать SPA и backend containers, либо SPA может размещаться отдельно как статический сайт;
+- каждый API-поддомен направляет запросы ровно к одному backend-сервису;
+- все публичные endpoints используют HTTPS;
+- production CORS allowlist явно разрешает `https://zolotoy.dev` и настроенные preview origins, никогда wildcard с credentials.
+
+При использовании Cloudflare Pages для SPA и VPS для API эта топология продолжает работать; Cloudflare Worker API gateway не требуется.
+
+## Mock и live deployment
+
+Базовая конфигурация разработки:
+
+```text
+VITE_API_MODE=mock
+VITE_API_MODE=real
+```
+
+Сборка должна показывать однозначный badge `MOCK` или `LIVE`.
+
+Для устойчивости демонстрации на интервью позже можно выбрать один из двух вариантов:
+
+1. `zolotoy.dev` live + `demo.zolotoy.dev` mock; или
+2. один deployment `zolotoy.dev` с mock support через явный runtime switch только для demo.
+
+**Предпочтительная первая реализация:** отдельная deployment-конфигурация (`demo.zolotoy.dev`), поскольку она предотвращает случайное смешение симулированного и реального состояния. Один исходный код, разная конфигурация.
+
+**TBD / requires deployment decision:** отдельный хост для публичного mock mode или контролируемый runtime switch. Это не влияет на архитектуру модулей.
+
+## Значения окружения/конфигурации
+
+Минимум (все доступные браузеру Vite-переменные являются публичной конфигурацией):
+
+```text
+VITE_API_MODE
+VITE_ORDER_API_BASE_URL
+VITE_AUTH_API_BASE_URL
+VITE_NOTIFICATION_API_BASE_URL
+VITE_SHORTENER_API_BASE_URL
+VITE_SHORTENER_PUBLIC_BASE_URL
+VITE_GITHUB_REPO_URLS (or individual per-service values, optional)
+VITE_GRAFANA_URLS (or individual per-service values, optional)
+VITE_API_DOC_URLS (or individual per-service values, optional)
+VITE_DEPLOY_ENV
+```
+
+Хранить метаданные сервисов в одном типизированном config module, а не распределять доступ к `import.meta.env` по компонентам.
+
+---
+
+# 6. Общий zolotoy.dev shell
+
+## Desktop layout
+
+- постоянный левый sidebar, около 232–248px;
+- верхний контекстный header в области контента;
+- контейнер контента до ~1440px;
+- ниже — содержимое страниц отдельных сервисов.
+
+Sidebar:
+
+- только wordmark `zolotoy.dev`; без личной биографии/фото;
+- Overview;
+- Orders;
+- Auth;
+- Notifications;
+- URL Shortener;
+- необязательные footer links на корень GitHub/обзор исходников.
+
+Верхний контекстный header:
+
+- текущий сервис/заголовок;
+- badge `MOCK` / `LIVE`;
+- индикатор connectivity/readiness backend текущего сервиса;
+- виджет Auth user/session при аутентификации;
+- контекстные действия: OpenAPI, GitHub, Grafana при настройке;
+- управление темой, если реализованы две темы.
+
+## Mobile/tablet
+
+Ниже desktop breakpoint sidebar становится компактной верхней навигацией с переключателем сервисов; не реализовывать сложный анимированный drawer приложения без необходимости. Нативный переключатель в стиле select допустим и более надёжен.
+
+## Overview page `/`
+
+Четыре технические карточки сервисов. Каждая содержит только:
+
+- название сервиса;
+- одно предложение об инженерном акценте;
+- live/readiness state;
+- `Open demo`;
+- `OpenAPI` при настройке;
+- `Source` при настройке;
+- `Grafana` при настройке.
+
+Примеры текста об акценте:
+
+- Order — автоматы состояний, транзакции, идемпотентность, optimistic concurrency, outbox.
+- Auth — lifecycle token/session, rotation/replay detection, RBAC, rate limiting.
+- Notification — Kafka at-least-once processing, durable jobs, retry/DLQ, workers.
+- Shortener — Redis cache-aside, singleflight, hot path, bounded analytics.
+
+Не добавлять CV, историю работы, «обо мне», contact CTA или marketing hero. Они относятся к maxzolotoy.com.
+
+## Backend status
+
+Каждый сервис уже определяет endpoints `/health/live` и `/health/ready`. Оболочка может выполнять лёгкие status checks.
+
+**TBD / requires API contract/deployment decision:** response body и CORS behavior health endpoints не определены. Frontend должен считать любой 2xx здоровым состоянием и не зависеть от JSON DTO, пока OpenAPI не определит его.
+
+В mock mode health явно маркируется как **симулированный**.
+
+## Ссылки Swagger/OpenAPI
+
+Backend MD последовательно определяют `/swagger.json`; они не везде определяют интерактивный Swagger UI route. Поэтому оболочка должна называть ссылку **OpenAPI**, если не настроен реальный Swagger UI URL. Не выдумывать `/swagger`.
+
+---
+
+# 7. Дизайн-система
+
+Цель: современный developer/admin UI, сдержанный и ориентированный на данные.
+
+## Типографика
+
+Без внешнего font CDN. Использовать системные стеки:
+
+- UI: `system-ui`, Apple/Segoe/Roboto/Helvetica fallbacks;
+- код/ID: `ui-monospace`, SFMono/Consolas fallbacks.
+
+Иерархия:
+
+- заголовок страницы: 28–32px desktop, 24px mobile;
+- заголовок раздела: 18–20px;
+- основной текст: 14–16px;
+- таблица/метаданные: 13–14px;
+- код/ID: 12–13px monospace.
+
+## Отступы
+
+Базовый ритм 4px; предпочтительная шкала:
+
+```text
+4 / 8 / 12 / 16 / 24 / 32 / 48
+```
+
+Избегать произвольных одноразовых отступов, кроме необходимых для выравнивания.
+
+## Иерархия поверхностей
+
+- фон страницы;
+- приподнятые/обведённые карточки;
+- деликатные разделители секций;
+- ограниченное использование теней;
+- радиусы 8–12px, а не огромные «mobile app» pills повсюду.
+
+## Семантические цвета
+
+Использовать design tokens, а не отдельные палитры сервисов:
+
+- neutral;
+- info;
+- success;
+- warning;
+- danger;
+- accent.
+
+Цвета статусов всегда сопровождаются текстом/иконкой; никогда не кодировать состояние только цветом.
+
+## Основные общие UI primitives
+
+Сохранять небольшой набор:
+
+- app button (`primary`, `secondary`, `ghost`, `danger`);
+- icon button;
+- обёртка text field / textarea / select;
+- поле формы с label/help/error;
+- status badge;
+- service/environment badge;
+- card/panel;
+- оболочка data table;
+- pagination controls для cursor navigation;
+- tabs;
+- обёртка native-dialog;
+- confirmation dialog;
+- toast/aria-live region;
+- skeleton block/table rows;
+- empty state;
+- error state уровня страницы;
+- inline callout;
+- code/id value с действием copy;
+- timeline/event list;
+- metric tile;
+- chart container с доступной сводкой.
+
+Не создавать универсальный form builder, универсальную schema-driven table или enterprise data grid.
+
+## Таблицы
+
+Desktop lists используют семантические таблицы, если данные табличные. На малых экранах:
+
+- разрешить горизонтальный scroll компактных операционных таблиц; или
+- перевести выбранные критичные списки в stacked records/cards, если это существенно улучшает читаемость.
+
+Не скрывать важные столбцы состояния/действий на mobile без другого способа доступа.
+
+## Формы
+
+- labels всегда видимы;
+- обязательность ясна;
+- helper text только при пользе;
+- валидация рядом с полем;
+- сводка backend errors над формой при ошибках нескольких полей;
+- сохранять пользовательский ввод после network/server errors.
+
+## UX подтверждения/деструктивных действий
+
+Требовать явного подтверждения для:
+
+- Order cancel при возможных необратимых/финансовых последствиях;
+- Auth logout-all/revoke другой сессии;
+- Notification manual retry только когда необходимо подтвердить осознание риска дублирования side effect;
+- Shortener delete.
+
+Использовать краткое предупреждение с описанием backend-последствия, а не универсальное «Вы уверены?».
+
+## Loading
+
+- первоначальные данные страницы: skeleton по структуре layout;
+- mutation/action: отключать только отправляемое действие и показывать прогресс;
+- background refetch: деликатный индикатор, не заменять валидные данные полноэкранным spinner.
+
+## Empty state
+
+Всегда различать:
+
+- действительно пустой список ресурса;
+- отсутствие результата из-за фильтров;
+- unauthorized/no access;
+- сбой загрузки данных.
+
+## Тема
+
+**Решение:** поддерживать light + dark через CSS variables, по умолчанию системное предпочтение. Это недорого, поскольку одна общая оболочка владеет темой. Локально хранить только нечувствительное предпочтение темы.
+
+Если время реализации ограничено, сначала выпустить одну качественную светлую тему; тёмная тема — первый исключаемый косметический элемент.
+
+---
+
+# 8. Структура репозитория/файлов
+
+Рекомендуемый репозиторий: `zolotoy-dev-frontend`.
+
+Все имена файлов используют **kebab-case**, принимая переносимое naming rule из предоставленной frontend-конвенции. Идентификаторы Vue-компонентов внутри кода могут использовать PascalCase.
+
+```text
+zolotoy-dev-frontend/
+├── public/
+│   └── mock-service-worker.js
+├── src/
+│   ├── app/
+│   │   ├── app.vue
+│   │   ├── router/
+│   │   │   ├── index.ts
+│   │   │   ├── route-names.ts
+│   │   │   └── guards.ts
+│   │   ├── shell/
+│   │   │   ├── app-shell.vue
+│   │   │   ├── app-sidebar.vue
+│   │   │   ├── app-header.vue
+│   │   │   └── service-overview-card.vue
+│   │   └── providers/
+│   │       └── query-client.ts
+│   ├── modules/
+│   │   ├── orders/
+│   │   │   ├── api/
+│   │   │   ├── components/
+│   │   │   ├── models/
+│   │   │   ├── pages/
+│   │   │   ├── queries/
+│   │   │   ├── mocks/
+│   │   │   └── tests/
+│   │   ├── auth/
+│   │   │   ├── api/
+│   │   │   ├── components/
+│   │   │   ├── models/
+│   │   │   ├── pages/
+│   │   │   ├── store/
+│   │   │   ├── queries/
+│   │   │   ├── mocks/
+│   │   │   └── tests/
+│   │   ├── notifications/
+│   │   │   └── ...same module categories...
+│   │   └── shortener/
+│   │       └── ...same module categories...
+│   ├── shared/
+│   │   ├── api/
+│   │   │   ├── http-client.ts
+│   │   │   ├── api-error.ts
+│   │   │   ├── error-mapper.ts
+│   │   │   ├── refresh-coordinator.ts
+│   │   │   └── generated/
+│   │   │       ├── order-api.d.ts
+│   │   │       ├── auth-api.d.ts
+│   │   │       ├── notification-api.d.ts
+│   │   │       └── shortener-api.d.ts
+│   │   ├── config/
+│   │   │   ├── app-config.ts
+│   │   │   └── service-registry.ts
+│   │   ├── ui/
+│   │   │   ├── app-button.vue
+│   │   │   ├── status-badge.vue
+│   │   │   ├── confirm-dialog.vue
+│   │   │   ├── data-table-shell.vue
+│   │   │   ├── empty-state.vue
+│   │   │   ├── error-state.vue
+│   │   │   ├── loading-skeleton.vue
+│   │   │   ├── toast-region.vue
+│   │   │   ├── timeline-list.vue
+│   │   │   └── metric-chart.vue
+│   │   ├── lib/
+│   │   │   ├── dates.ts
+│   │   │   ├── money.ts
+│   │   │   ├── clipboard.ts
+│   │   │   └── ids.ts
+│   │   └── styles/
+│   │       ├── tokens.css
+│   │       ├── base.css
+│   │       └── utilities.css
+│   ├── mocks/
+│   │   ├── browser.ts
+│   │   ├── handlers.ts
+│   │   ├── scenario-registry.ts
+│   │   └── reset.ts
+│   ├── tests/
+│   │   ├── setup.ts
+│   │   └── fixtures/
+│   ├── main.ts
+│   └── vite-env.d.ts
+├── e2e/
+│   ├── auth.spec.ts
+│   ├── order.spec.ts
+│   ├── notification.spec.ts
+│   └── shortener.spec.ts
+├── openapi/
+│   ├── order.openapi.yaml
+│   ├── auth.openapi.yaml
+│   ├── notification.openapi.yaml
+│   └── shortener.openapi.yaml
+├── scripts/
+│   └── generate-api-types.mjs
+├── README.md
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+└── playwright.config.ts
+```
+
+### Правила именования
+
+- файлы/каталоги: kebab-case;
+- имя Vue-компонента: PascalCase;
+- composables: файлы `use-*.ts`, символ `useSomething()`;
+- API facade: `<service>-api.ts`;
+- DTO/network types: `<name>-dto` только если необходимы ручные временные типы;
+- view models: `<name>-view-model`;
+- query keys: централизованно по модулю;
+- tests: `*.spec.ts`;
+- mock fixtures: семантические стабильные имена, никогда массивы случайных данных только по индексам.
+
+---
