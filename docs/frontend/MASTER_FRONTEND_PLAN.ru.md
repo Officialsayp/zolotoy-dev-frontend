@@ -2783,3 +2783,418 @@ Frontend shell использует health/OpenAPI links. Он не разбир
 **SOURCE CONTRACT:** health, readiness, metrics, swagger.
 
 ---
+
+# 19. Инвентарь mock fixtures
+
+## 19.1 Принципы fixtures
+
+Fixtures — детерминированные тестовые/демонстрационные данные, а не случайное оформление на основе faker.
+
+Правила:
+
+1. Стабильные ID никогда не меняются при обновлении страницы.
+2. Стабильные timestamps основаны на документированной эпохе сценария, например `2026-09-01T12:00:00Z`, с относительными смещениями.
+3. Сброс сценария возвращает точно то же состояние.
+4. Новые mock-ресурсы используют детерминированную монотонную последовательность, а не случайные ID.
+5. Handlers сценариев могут изменять клонированный in-memory store; исходные объекты fixtures остаются неизменяемыми.
+6. Задержки детерминированы для endpoint/сценария, если только сценарий намеренно не проверяет timeout.
+7. Error fixtures используют те же нормализованные backend envelopes/statuses, которые ожидаются в real mode.
+8. Никогда не помещать реальные пароли, API keys или secrets в fixtures.
+
+## 19.2 Общие стабильные principals
+
+Константы frontend fixtures:
+
+```text
+DEMO_USER_ID  = 11111111-1111-4111-8111-111111111111
+DEMO_ADMIN_ID = 22222222-2222-4222-8222-222222222222
+BLOCKED_ID    = 33333333-3333-4333-8333-333333333333
+```
+
+Mock-only credentials можно документировать в виде публичных фиктивных значений, например:
+
+```text
+user@demo.zolotoy.dev  / DemoPass!123
+admin@demo.zolotoy.dev / DemoPass!123
+```
+
+Эти значения никогда не являются production credentials и действительны только в данных сценариев MSW.
+
+## 19.3 Order fixtures
+
+Стабильные ID:
+
+```text
+ORDER_RECEIPT_UNPAID   = 10000000-0000-4000-8000-000000000001
+ORDER_PREPAID_AWAITING = 10000000-0000-4000-8000-000000000002
+ORDER_PAYMENT_FAILED   = 10000000-0000-4000-8000-000000000003
+ORDER_COMPLETED        = 10000000-0000-4000-8000-000000000004
+ORDER_CANCEL_REQUESTED = 10000000-0000-4000-8000-000000000005
+ORDER_CONFLICT         = 10000000-0000-4000-8000-000000000006
+```
+
+Fixtures покрывают:
+
+- delivered + awaiting `pay_on_receipt_online`;
+- created + awaiting `prepaid`;
+- payable + `failed` состояние повтора;
+- completed + paid терминальный заказ;
+- состояние запроса отмены;
+- fixture конфликта версий с увеличением серверной версии после первого чтения;
+- историю статусов для каждого ключевого lifecycle;
+- fixture пустого списка;
+- fixture чужого покупателя/403.
+
+Состояние idempotency handler:
+
+- стабильный ключ `idem-order-create-001` + точный payload -> сохранённый replay response;
+- стабильный ключ `idem-order-pay-001` + тот же payload -> replay;
+- стабильный ключ `idem-order-conflict-001` + другой payload -> детерминированный конфликт.
+
+## 19.4 Auth fixtures
+
+Пользователи:
+
+- demo `user`, active;
+- demo `admin`, active;
+- заблокированный пользователь.
+
+Сессии:
+
+```text
+SESSION_CURRENT = 20000000-0000-4000-8000-000000000001
+SESSION_PHONE   = 20000000-0000-4000-8000-000000000002
+SESSION_OLD     = 20000000-0000-4000-8000-000000000003
+```
+
+Состояния fixtures:
+
+- anonymous/нет refresh session;
+- authenticated user;
+- authenticated admin;
+- access истёк, но refresh активен;
+- refresh истёк;
+- session revoked;
+- обнаружен refresh reuse -> family revoked;
+- login rate limited с фиксированным `Retry-After`;
+- invalid credentials;
+- duplicate registration.
+
+Строки access token внутри MSW могут быть opaque dummy values и не должны требовать декодирования JWT в UI. Frontend должен использовать `/me`/principal state, а не доверять самостоятельно декодированным token claims как источнику авторизации.
+
+## 19.5 Notification fixtures
+
+Стабильные event ID:
+
+```text
+EVENT_PAID          = 30000000-0000-4000-8000-000000000001
+EVENT_DUPLICATE     = 30000000-0000-4000-8000-000000000002
+EVENT_PROVIDER_FAIL = 30000000-0000-4000-8000-000000000003
+```
+
+Стабильные job ID:
+
+```text
+JOB_SENT          = 40000000-0000-4000-8000-000000000001
+JOB_RETRY_WAIT    = 40000000-0000-4000-8000-000000000002
+JOB_DEAD          = 40000000-0000-4000-8000-000000000003
+JOB_PROCESSING    = 40000000-0000-4000-8000-000000000004
+JOB_CANCELLED     = 40000000-0000-4000-8000-000000000005
+```
+
+Attempt fixtures покрывают:
+
+- немедленный успех;
+- provider 500 -> retry;
+- provider 429 с семантикой retry-after;
+- timeout;
+- permanent invalid recipient;
+- повторяющиеся retryable errors до dead;
+- manual retry с последующим успехом.
+
+Fixture дублирующего события демонстрирует, что одна identity consumed event не создаёт вторую дублирующую job.
+
+Данные Kafka poison-message/DLQ не отображаются в core UI, поскольку HTTP-контракта нет.
+
+## 19.6 Shortener fixtures
+
+Стабильные link ID:
+
+```text
+LINK_ACTIVE    = 50000000-0000-4000-8000-000000000001
+LINK_DISABLED  = 50000000-0000-4000-8000-000000000002
+LINK_EXPIRED   = 50000000-0000-4000-8000-000000000003
+LINK_DELETED   = 50000000-0000-4000-8000-000000000004
+LINK_NO_CLICKS = 50000000-0000-4000-8000-000000000005
+```
+
+Стабильные codes:
+
+```text
+DemoGo01
+Disabled01
+Expired01
+Deleted01
+NoClicks01
+```
+
+Analytics fixtures:
+
+- 7–14 фиксированных дней с количеством кликов;
+- известные referrers, например `google.com`, `github.com`, `(direct)`;
+- устройства `mobile`, `desktop`, `bot`, `unknown`;
+- без raw IP;
+- детерминированные totals, соответствующие суммам измерений, где контракт определяет аддитивную агрегацию.
+
+Error fixtures:
+
+- custom alias collision;
+- invalid URL;
+- reserved alias;
+- rate limit;
+- management not found;
+- недоступный API.
+
+## 19.7 Глобальные fixture/error сценарии
+
+Каждый модуль сервиса должен иметь возможность переиспользовать глобальные классы сценариев там, где это семантически корректно:
+
+```text
+happy
+empty
+slow
+unauthorized
+forbidden
+not-found
+rate-limited
+server-error
+service-unavailable
+```
+
+Доменные конфликты остаются в владеющем ими модуле сервиса, а не в универсальной error factory, теряющей семантику.
+
+---
+
+# 20. Демонстрационные сценарии
+
+Демонстрационные сценарии должны воспроизводиться после чистого mock reset без подготовки БД. В live mode эквивалентные скрипты/seed data можно добавить позднее, но frontend mock demos доступны с первого дня.
+
+## 20.1 Order Service demos
+
+### Demo O1 — Жизненный цикл онлайн-оплаты при получении
+
+Начальный fixture: `ORDER_RECEIPT_UNPAID` или создать детерминированный новый заказ.
+
+Поток:
+
+1. создать заказ `pay_on_receipt_online`;
+2. использовать service/admin commands для перевода через fulfillment до `delivered`, пока оплата `awaiting`;
+3. показать недоступность `Complete` с пояснением frontend, затем намеренно вызвать backend rejection в demo mode или API tool для доказательства инварианта;
+4. выполнить Pay;
+5. состояние становится `paid`;
+6. Complete становится доступным;
+7. успешно завершить;
+8. открыть timeline истории.
+
+Потребности mock: order state machine, action policy, history transitions, успешная Pay.
+
+### Demo O2 — Идемпотентный replay оплаты
+
+1. начать с payable order;
+2. Pay с `Idempotency-Key=idem-order-pay-001`;
+3. повторить точную команду с тем же ключом через расширенный demo control;
+4. получить тот же логический response без второго перехода оплаты;
+5. история содержит один успешный payment effect.
+
+Потребности mock: хранилище idempotency responses/request hash.
+
+### Demo O3 — Конфликт idempotency key
+
+1. выполнить идемпотентную команду с ключом K и payload A;
+2. попытаться использовать тот же ключ K с изменённым payload B;
+3. получить conflict error;
+4. UI отображает отдельный idempotency conflict, а не универсальный 500.
+
+### Demo O4 — Конфликт optimistic concurrency
+
+1. открыть детали `ORDER_CONFLICT` с версией N;
+2. сценарий симулирует другого actor, переводящего серверное состояние/версию в N+1;
+3. отправить устаревшую команду;
+4. получить version conflict;
+5. UI выполняет refetch и показывает последнее состояние + conflict callout;
+6. пользователь вручную переоценивает действие.
+
+### Demo O5 — Ограничение fulfillment предоплаты
+
+1. показать заказ `prepaid` с оплатой `awaiting`;
+2. служебные действия fulfillment отключены/не предлагаются согласно инварианту;
+3. Pay завершается успешно;
+4. Confirm становится доступным;
+5. продолжить lifecycle.
+
+### Demo O6 — Повтор неуспешной оплаты
+
+1. Pay переводится в `failed` через детерминированный mock сбоя provider;
+2. появляется безопасное сообщение о сбое;
+3. повторить с новой логической попыткой/idempotency key;
+4. оплата успешна, если заказ остаётся payable.
+
+## 20.2 Auth Service demos
+
+### Demo A1 — Регистрация → вход → профиль
+
+1. зарегистрировать детерминированного пользователя;
+2. login;
+3. браузер получает семантику refresh cookie на mock boundary, а access token хранится только в памяти;
+4. `/me` загружает профиль;
+5. protected navigation успешна.
+
+### Demo A2 — Тихий access refresh
+
+1. аутентифицированный fixture имеет истёкший access token и активную refresh session;
+2. protected query возвращает 401;
+3. один refresh request ротирует сессию;
+4. исходный запрос повторяется один раз;
+5. UI остаётся аутентифицированным без видимой пользователю ошибки.
+
+### Demo A3 — Сессии и отзыв одной
+
+1. открыть sessions;
+2. показать несколько детерминированных device sessions;
+3. отозвать одну;
+4. список обновляется;
+5. значения токенов не раскрываются.
+
+### Demo A4 — Logout all
+
+1. подтвердить logout-all;
+2. backend mock отзывает все сессии;
+3. auth state/query cache очищается;
+4. защищённый маршрут перенаправляет на login.
+
+### Demo A5 — Последствие обнаружения refresh replay
+
+Это отражает демонстрацию backend без раскрытия реального HttpOnly token в JS:
+
+1. mock server state начинается с валидной session family;
+2. сценарий симулирует повторное использование уже использованного refresh token;
+3. refresh возвращает безопасный `AUTH_REFRESH_REUSE_DETECTED`;
+4. вся family отзывается;
+5. приложение очищает auth и показывает сообщение о безопасном повторном входе;
+6. последующий refresh fails до нового login.
+
+Raw T1/T2 replay live backend лучше демонстрировать через API/curl/integration test, а не через небезопасный браузерный доступ к токенам.
+
+### Demo A6 — RBAC + rate limit
+
+1. обычный user открывает admin route -> 403 без refresh loop;
+2. переключить/сбросить на login brute-force scenario;
+3. повторные неверные login достигают детерминированного 429;
+4. UI показывает рекомендации по повтору.
+
+## 20.3 Notification Service demos
+
+### Demo N1 — Event → успешная job → attempt
+
+1. открыть fixture события `order.paid.v1`;
+2. показать метаданные события;
+3. показать сгенерированную email job;
+4. attempts timeline содержит успешную attempt #1;
+5. job status `sent`;
+6. необязательная ссылка Mailpit в live setup.
+
+### Demo N2 — Дедупликация повторного события
+
+1. принять тот же `event_id` дважды в mock/server demo;
+2. event view показывает дедупликацию повторного input, если API предоставляет такие метаданные;
+3. существует только одна логическая notification job;
+4. нет второй попытки email.
+
+Если admin event DTO не предоставляет dedupe metadata, показать тот же результат косвенно через неизменный набор jobs и документировать серверное доказательство в live demo.
+
+### Demo N3 — Retryable provider failures → dead
+
+1. попытка job #1 получает provider 500;
+2. job становится `retry_wait` с детерминированным временем следующей попытки;
+3. поздние попытки включают timeout/429 согласно fixture;
+4. retry budget исчерпан;
+5. статус становится `dead`;
+6. timeline объясняет каждую попытку.
+
+### Demo N4 — Ручное восстановление
+
+1. начать с job `dead`;
+2. восстановить сценарий mock provider;
+3. нажать Retry и подтвердить;
+4. job возвращается в определённое backend состояние retry;
+5. следующая попытка успешна;
+6. статус становится `sent`.
+
+### Demo N5 — Постоянная ошибка
+
+1. provider возвращает классификацию invalid-recipient/permanent 4xx;
+2. job не входит в бесконечные retries;
+3. attempt timeline идентифицирует безопасную permanent error;
+4. терминальное состояние видно.
+
+### Demo N6 — Операционное наблюдение
+
+Сценарий, ориентированный на live:
+
+1. наблюдать job `processing/retry_wait` с polling;
+2. открыть ссылку Grafana для pending age/provider latency/errors;
+3. показать, что Kafka DLQ отделён от delivery dead job;
+4. никакие вымышленные Kafka internals в приложении не показываются.
+
+## 20.4 URL Shortener demos
+
+### Demo S1 — Создание → redirect → аналитика
+
+1. создать детерминированный короткий URL;
+2. скопировать/открыть возвращённый `short_url`;
+3. выполнить redirect;
+4. analytics fixture/backend получает clicks;
+5. детали показывают total, by-day, referrer и device aggregates.
+
+### Demo S2 — Конфликт custom alias
+
+1. отправить уже используемый alias;
+2. backend возвращает validation/conflict response;
+3. появляется inline alias error/callout;
+4. введённые данные формы сохраняются.
+
+### Demo S3 — Disable → unavailable → enable
+
+1. открыть детали active link;
+2. отключить через окончательный PUT contract;
+3. management badge становится disabled;
+4. публичный redirect недоступен согласно выбранной политике 404/410;
+5. снова включить;
+6. redirect снова работает.
+
+Этот сценарий зависит от окончательного update DTO.
+
+### Demo S4 — Истечение срока
+
+1. открыть expired fixture;
+2. management page показывает expiry/state;
+3. redirect недоступен;
+4. никакие Redis internals из этого поведения не выводятся.
+
+### Demo S5 — Пустая и заполненная аналитика
+
+1. открыть no-click link -> осмысленное empty analytics state;
+2. открыть populated link -> графики + доступные таблицы;
+3. проверить детерминированность totals/dimensions.
+
+### Demo S6 — Доказательство производительности/доступности
+
+Live backend demonstration, а не вымышленное состояние UI:
+
+1. открыть документацию о производительности/Grafana;
+2. первый redirect после удаления cache показывает backend cache miss metrics;
+3. последующий redirect показывает hit metrics;
+4. Redis outage fallback и singleflight behavior демонстрируются backend scripts/metrics;
+5. management frontend остаётся клиентом, а не симулятором Redis.
+
+---
