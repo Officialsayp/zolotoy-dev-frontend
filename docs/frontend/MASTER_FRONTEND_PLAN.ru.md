@@ -882,3 +882,366 @@ zolotoy-dev-frontend/
 - mock fixtures: семантические стабильные имена, никогда массивы случайных данных только по индексам.
 
 ---
+
+# 9. Архитектура абстракции API
+
+## Обязательное разделение слоёв
+
+```text
+Page/component
+  -> module query/mutation composable
+      -> module API facade
+          -> shared HTTP/OpenAPI client
+              -> network
+```
+
+Mock mode не вводит вторую реализацию API, обращённую к компонентам. MSW перехватывает сетевую границу.
+
+## Ответственность общего HTTP-слоя
+
+Общий HTTP-слой владеет:
+
+- выбором service base URL;
+- значениями по умолчанию `Accept`/`Content-Type`;
+- заголовком request ID/correlation, если приняты frontend-generated ID;
+- добавлением bearer access token;
+- `credentials: include` только там, где требует браузерный cookie flow;
+- timeout/AbortController policy;
+- преобразованием network/HTTP error в нормализованную форму;
+- единой координацией refresh-on-401;
+- одним безопасным повтором после успешного refresh;
+- запретом логирования Authorization/cookies/token bodies.
+
+Он **не** должен владеть интерпретацией доменных ошибок. Например, `ORDER_VERSION_CONFLICT` относится к mapping/UX модуля Order, хотя транспортный статус 409 нормализуется глобально.
+
+## Ответственность API facade модуля
+
+Примеры:
+
+- Order facade знает `createOrder`, `getOrder`, `listOrders`, команды и историю.
+- Auth facade знает вызовы registration/login/refresh/logout/session.
+- Notification facade знает job list/detail/retry/event lookup.
+- Shortener facade знает CRUD ссылок/аналитику.
+
+Facade преобразует generated/raw HTTP results в небольшую стабильную форму, ожидаемую query composables, и при необходимости выполняет DTO-to-view-model mapping.
+
+## Query layer
+
+Ключи TanStack Query имеют префиксы сервисов:
+
+```text
+['orders', 'list', cursor]
+['orders', 'detail', orderId]
+['orders', 'history', orderId]
+['auth', 'me']
+['auth', 'sessions']
+['notifications', 'list', filters, cursor]
+['notifications', 'detail', id]
+['shortener', 'links', cursor]
+['shortener', 'analytics', linkId]
+```
+
+После успешной мутации инвалидировать только затронутые запросы. Избегать «инвалидировать всё» по умолчанию.
+
+## DTO и view model
+
+Примеры network DTO:
+
+- `amount: 499000`, `currency: "RUB"`;
+- timestamps как строки RFC3339;
+- raw backend status enum;
+- cursor string.
+
+View/presentation models могут добавлять:
+
+- форматированную сумму;
+- локализованные метки дат;
+- производные status label/tone;
+- результаты определения доступности действий;
+- сокращённые ID для отображения с сохранением полного копируемого значения.
+
+Никогда не отправлять view models обратно на backend.
+
+---
+
+# 10. Архитектура mock
+
+## Выбор: перехват сети MSW
+
+Runtime startup:
+
+```text
+if API_MODE == mock:
+    start MSW worker
+then mount Vue app
+```
+
+Frontend HTTP-слой ведёт себя одинаково в real и mock mode.
+
+## Организация handlers
+
+- каждый модуль сервиса владеет своими handlers и fixtures;
+- корневой `src/mocks/handlers.ts` объединяет их;
+- один scenario registry выбирает детерминированное исходное состояние fixtures;
+- mutation handlers обновляют in-memory mock store, чтобы demo проходило через переходы состояний;
+- reload/reset возвращает детерминированный fixture baseline.
+
+## Что mocks должны воспроизводить
+
+Для каждой реализованной операции:
+
+- method/path;
+- контракт request body/header;
+- требования auth;
+- response body;
+- HTTP status;
+- документированный error envelope, где известен;
+- pagination/cursor behavior;
+- idempotency replay/conflict behavior, где определён;
+- детерминированная latency;
+- случаи unauthorized/forbidden/not-found/conflict/rate-limit/server-unavailable;
+- переходы, специфичные для сервиса.
+
+## Latency
+
+Использовать небольшие детерминированные пресеты вместо случайности:
+
+- normal read: например 150–250ms;
+- normal mutation: 250–400ms;
+- slow scenario: фиксированные 1500ms;
+- timeout scenario: намеренно превысить shared client timeout.
+
+Точные значения относятся только к frontend и могут быть настроены позже.
+
+## Переключатель сценариев
+
+**Frontend proposal — not fixed by backend specification:** только в mock deployment показывать компактный элемент «Demo scenario» в shell/service header. Он сбрасывает fixtures до именованного сценария. Его должно быть невозможно спутать с backend-данными, и он не должен выглядеть как функция backend.
+
+Примеры: `Happy path`, `Conflict`, `Rate limited`, `Provider outage`, `Empty`.
+
+## Проблема mock auth cookie
+
+MSW может симулировать семантику browser refresh без передачи реального refresh token компонентам. Mock handler может моделировать opaque cookie/session внутри себя. Компоненты по-прежнему видят только тот же публичный auth API result, что в live mode.
+
+Нет необходимости показывать в UI значения mock token.
+
+---
+
+# 11. Стратегия интеграции OpenAPI
+
+## До окончательного OpenAPI
+
+Использовать временные ручные DTO **только на API-границах модулей**. Каждый ручной тип должен быть прослеживаем до:
+
+- явной MD request/response shape; или
+- `PROPOSED CONTRACT`, документированного в этом мастер-плане.
+
+Не создавать спекулятивные «идеальные» domain DTO.
+
+Mocks должны использовать эти временные boundary types и Zod schemas там, где runtime-валидация полезна.
+
+## После стабилизации OpenAPI сервиса
+
+Для каждого сервиса:
+
+1. copy/fetch канонического OpenAPI в `openapi/<service>.openapi.yaml` при CI/dev generation;
+2. сгенерировать типы через `openapi-typescript` в `src/shared/api/generated/`;
+3. создать типизированный `openapi-fetch` client для сервиса;
+4. заменить ручные DTO aliases внутри API facade сгенерированными `paths/components` types;
+5. сохранить стабильные view models/mappers модуля;
+6. запустить typecheck/tests; несовпадения контракта должны проявляться рано.
+
+Сгенерированные файлы никогда не редактируются вручную.
+
+## Почему не генерировать всё сразу
+
+Backend-спецификации содержат известные пробелы. Генерация клиентов из преждевременного OpenAPI лишь зафиксировала бы догадки и создала лишнюю повторную работу. Mock-first UI сейчас нужны стабильные *frontend boundaries*, а не ложная определённость.
+
+## Почему не оставлять ручные клиенты навсегда
+
+Все четыре сервиса уже обязуются использовать OpenAPI. Сгенерированная типизация path/request/response устраняет расхождение URL/DTO и делает изменения backend-контрактов видимыми для frontend build.
+
+---
+
+# 12. Глобальная обработка ошибок
+
+Нормализовать транспортные сбои в frontend-классификацию `AppError` без раскрытия внутренностей backend.
+
+## Категории ошибок и UX
+
+### Network error
+
+Примеры: DNS failure, offline, CORS/network failure.
+
+- read page: page-level error + `Retry`;
+- mutation: toast/callout; сохранить форму/ввод;
+- не утверждать, что backend отклонил команду, поскольку response не получен.
+
+### Timeout
+
+- отличать от доменного сбоя;
+- текст при мутации должен предупреждать, что результат может быть неизвестен, если идемпотентная команда backend могла завершиться;
+- при наличии idempotency key разрешить безопасный повтор с **тем же ключом**.
+
+### Validation error
+
+- field-specific details -> inline field errors;
+- cross-field/domain validation -> form-level callout;
+- frontend validation улучшает UX, но никогда не исключает обработку backend validation.
+
+### Authentication error (401)
+
+- защищённый запрос может запустить одну тихую попытку refresh;
+- при успехе refresh повторить исходный запрос один раз;
+- если refresh failed/revoked/expired/reused, очистить auth state и направить на login с баннером нечувствительной причины;
+- никогда не создавать бесконечный цикл 401 -> refresh -> 401.
+
+### Authorization error (403)
+
+- без refresh loop;
+- показывать страницу/callout `Access denied`;
+- навигацию только admin можно скрывать для удобства, но прямой маршрут всё равно обрабатывает 403.
+
+### Not found (404)
+
+- detail route: специфичное для ресурса состояние not found;
+- публичный Shortener redirect обрабатывается backend через browser navigation, а не превращается в SPA detail error.
+
+### Conflict (409 или документированный conflict code)
+
+Разделить подтипы:
+
+- optimistic concurrency conflict -> сообщить пользователю, что ресурс изменился; refetch и требовать переоценки действия пользователем;
+- idempotency conflict -> объяснить, что тот же idempotency key использован для другого запроса; не генерировать молча новый ключ и не повторять;
+- обычный domain state conflict -> показать безопасное backend message/code.
+
+### Rate limit (429)
+
+- показывать краткое состояние ограничения;
+- соблюдать `Retry-After`, если присутствует;
+- отключать/включать действие с countdown только при надёжном header/data;
+- никаких автоматических агрессивных повторов.
+
+### Business/domain error
+
+Показывать безопасные backend error code/message рядом с вызвавшим их действием. Не сводить каждое доменное правило к «Something went wrong».
+
+### Server error (5xx)
+
+- reads: страница/error panel с retry;
+- mutations: недеструктивный error callout/toast;
+- не показывать stack/SQL/provider raw body.
+
+### Service unavailable
+
+Состояние сервиса в shell становится degraded/offline. Сохранять доступ к mock demo и технической документации.
+
+## Приоритет отображения
+
+```text
+field validation -> inline
+command/domain result -> action/form callout
+short non-blocking success/failure -> toast
+resource read failure -> page-level error
+security/session expiration -> global auth banner + redirect
+irreversible confirmation -> dialog
+fatal bootstrap/config error -> full-app fatal state
+```
+
+---
+
+# 13. Стратегия интеграции аутентификации
+
+Auth Service — одновременно один demo-модуль и общая инфраструктурная зависимость frontend.
+
+## Хранение токенов в браузере
+
+**SOURCE CONTRACT preference:** refresh token в cookie `HttpOnly; Secure; SameSite`; access token в памяти приложения.
+
+Реализация frontend:
+
+- access token хранится только в памяти Pinia;
+- никакого refresh token в доступном JavaScript storage;
+- никакого access token в URL/query params;
+- никакого token logging;
+- по умолчанию никакого сохранения token в localStorage/sessionStorage.
+
+## Bootstrap session flow
+
+1. Приложение запускается с auth status `unknown`.
+2. В real browser mode вызвать Auth refresh/bootstrap flow с `credentials: include`.
+3. При успешном refresh сохранить новый access token в памяти.
+4. Получить `/api/v1/me` и сохранить principal/user view.
+5. Status становится `authenticated`.
+6. Если refresh сообщает отсутствие активной сессии/expiry/revocation, status становится `anonymous`, без трактовки как crash приложения.
+7. Отображать защищённые маршруты только после разрешения bootstrap.
+
+**TBD / requires API contract decision:** Auth MD определяет `/refresh` и предпочтение браузерной cookie, но не фиксирует browser-mode refresh response DTO и то, устанавливается/ротируется ли refresh cookie исключительно через `Set-Cookie`. Окончательный OpenAPI должен определить это.
+
+## Аутентификация запросов
+
+Для resource API, использующих JWT verification Auth Service:
+
+```text
+Authorization: Bearer <in-memory access token>
+```
+
+HTTP-слой добавляет этот header. Компоненты никогда не получают raw tokens.
+
+## Параллельный 401/refresh flow
+
+Использовать один refresh coordinator:
+
+- первый подходящий 401 запускает refresh;
+- параллельные защищённые запросы ожидают один и тот же refresh promise;
+- при успехе каждый неудавшийся запрос повторяется один раз с новым access token;
+- при сбое все ожидающие запросы завершаются одинаково и auth state очищается;
+- refresh endpoint сам никогда не запускает refresh рекурсивно;
+- счётчик retry предотвращает циклы.
+
+Это особенно важно, поскольку Auth source-of-truth использует strict refresh rotation: два независимых browser refresh с одним старым токеном могут запустить replay/reuse policy.
+
+## 403
+
+Frontend route guards — только удобство. Backend RBAC остаётся авторитетным.
+
+## Logout current
+
+- вызвать backend logout;
+- очистить in-memory access state независимо от успешного UX redirect;
+- инвалидировать protected query caches;
+- направить на login/overview.
+
+**TBD:** точная browser logout cookie-clearing response/credentials semantics должна быть определена в Auth OpenAPI.
+
+## Logout all
+
+- явное подтверждение;
+- вызвать backend;
+- считать текущую browser session более не refreshable;
+- очистить client auth state и все authenticated server-state caches.
+
+## Отзыв сессии
+
+Отозвать одну сессию из `/me/sessions` через документированный `DELETE` endpoint. Если backend позже идентифицирует current session в списке, UI может отметить её. Current-session marker — **TBD**, поскольку response contract сейчас его не определяет.
+
+## Последствие refresh replay/revocation
+
+Если refresh возвращает безопасный код, например `AUTH_REFRESH_REUSE_DETECTED`, показать ориентированное на безопасность сообщение:
+
+> Сессия была отозвана, необходимо снова войти.
+
+Не показывать значение refresh token, family ID или чувствительные внутренние сведения обнаружения.
+
+## CSRF
+
+Поскольку refresh cookie автоматически прикрепляется браузером, cookie-authenticated state-changing endpoints требуют явной backend CSRF/Origin policy.
+
+**TBD / requires API contract/security decision:** выбрать и документировать один из вариантов:
+
+- строгая Origin/Referer validation плюс SameSite policy; или
+- механизм anti-CSRF token/header.
+
+Frontend может поддержать любой, но не должен выдумывать окончательный механизм до фиксации в Auth backend ADR/OpenAPI.
+
+---
