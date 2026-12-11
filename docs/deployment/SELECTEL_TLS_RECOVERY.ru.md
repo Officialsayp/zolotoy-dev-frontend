@@ -1,37 +1,44 @@
-# zolotoy.dev — историческое продление TLS и disaster recovery Selectel
+# zolotoy.dev — продление TLS и аварийное восстановление Selectel
 
 [English](SELECTEL_TLS_RECOVERY.md) · **Русский**
 
 > Исторический документ Caddy/lego. Действующий VPS использует Nginx и Certbot; legacy timer отключён. Для текущих операций см. [инфраструктурный Certbot/systemd runbook](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/certbot-systemd-recovery.ru.md) и [индекс приёмки](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.ru.md). Не применять старую процедуру на текущем VPS.
 
-Это **справочник оператора**, не инструкция deploy или доказательство совпадения repo/live files. Не запускать renewal, не менять Caddy/systemd и не копировать private key просто из-за существования документа.
+Это **справочник оператора**, а не инструкция развёртывания или доказательство совпадения файла репозитория с установленным на VPS. **Не** запускай продление сертификата, не меняй Caddy, не заменяй unit `systemd` и не копируй приватный ключ лишь потому, что этот документ существует.
 
 ## Статус и происхождение
 
-- Исторический production: Caddy Selectel, zolotoy.dev.
-- Let's Encrypt issuer YE1.
-- Validity **2026-10-18 13:29:39 UTC** – **2027-01-16 13:29:38 UTC**.
-- Server evidence **2026-10-24**: zolotoy-dev-certificate.timer enabled/active, last **2026-10-24 15:45:15 UTC**, exit0/SUCCESS, next **2026-10-25 03:51:51 UTC**; lego Skip renewal, Certificate already installed. Earlier checks October22/23.
-- **Первая actual automatic rotation не наблюдалась** тогда. Eligibility ~**2026-12-17** (30 дней до expiry), зависит client/clock. Исторический план — inspect December logs и новый cert local listener; Skip renewal недостаточно. Этот срок не актуальный Certbot gate.
+- Production на момент наблюдения: `zolotoy.dev` обслуживается Caddy на VPS Selectel.
+- Источник сертификата: Let's Encrypt, issuer `YE1`, для `zolotoy.dev`.
+- Наблюдавшийся срок действия: **2026-10-18 13:29:39 UTC** — **2027-01-16 13:29:38 UTC**.
+- Свидетельства реального сервера, **2026-10-24**:
+  - `zolotoy-dev-certificate.timer` сообщал `enabled` и `active`.
+  - Последний запуск: **2026-10-24 15:45:15 UTC**, exit `0/SUCCESS`.
+  - Следующий запланированный запуск: **2026-10-25 03:51:51 UTC**.
+  - `lego` записал **Skip renewal**, поскольку сертификат ещё действовал; установщик записал `Certificate already installed`.
+  - Более ранние успешные проверки видны 2026-10-22 и 2026-10-23.
+- **Первая реальная автоматическая ротация сертификата ещё не наблюдалась** на момент исходного документа. Следующее ожидаемое право на продление — примерно **2026-12-17** (за 30 дней до истечения), в зависимости от ACME-клиента и часов. Изучи декабрьские журналы и проверь, что новый сертификат действительно достигает локального HTTPS listener. Успешный "Skip renewal" — недостаточное доказательство завершённой ротации.
 
-### Source snapshot (не byte-verified с VPS)
+### Снимок исходных файлов (побайтно с VPS ещё не проверен)
 
-Шесть source/test files **без правок** из closed superseded PR #15, commit `69088f519e0a8d7188512df67687968d82d0cd2b`.
+Шесть указанных ниже исходных/тестовых файлов скопированы **без редактирования** из закрытого заменённого PR #15, исходный commit `69088f519e0a8d7188512df67687968d82d0cd2b`.
 
-| Reference | Intended installed file |
+| Справочный файл репозитория | Предполагаемый установленный файл VPS |
 | --- | --- |
 | `scripts/selectel-production/renew-certificate.sh` | `/usr/local/libexec/zolotoy-dev/renew-certificate` |
 | `scripts/selectel-production/install-certificate.sh` | `/usr/local/libexec/zolotoy-dev/install-certificate` |
 | `deploy/systemd/zolotoy-dev-certificate.service` | `/etc/systemd/system/zolotoy-dev-certificate.service` |
 | `deploy/systemd/zolotoy-dev-certificate.timer` | `/etc/systemd/system/zolotoy-dev-certificate.timer` |
-| `scripts/selectel-production/test_certificates.py` | Test fixture, not installed |
-| `scripts/selectel-production/test_renewal.py` | Test fixture, not installed |
+| `scripts/selectel-production/test_certificates.py` | Только тестовый fixture (не установлен) |
+| `scripts/selectel-production/test_renewal.py` | Только тестовый fixture (не установлен) |
 
-ExecStart/unit/lego logs/schedule match design, **не file identity**. Installed scripts may differ; read-only SHA-256 compare before authority. No private key/account/DNS API token/secret here. Live Caddyfile **not archived**: historical deploy/caddy/zolotoy-dev-production.caddy #15 may stale, not reintroduced. Separate VPS audit for current nonsecret redacted backup.
+`ExecStart` сервиса, имя unit, сообщения журнала `lego` и расписание соответствуют историческому дизайну; **это не устанавливает идентичность файлов**. Установленные unit и скрипты могли быть обновлены после PR #15. Прежде чем считать снимок авторитетной копией восстановления, необходимо read-only сравнение SHA-256 с действующими файлами. Приватные ключи, данные ACME-аккаунта, DNS API token и секреты сервера в репозитории не хранятся.
 
-## Исторический read-only server audit
+**Действующий на момент исходного документа production Caddyfile здесь не архивирован**: исторический `deploy/caddy/zolotoy-dev-production.caddy` из #15 может быть устаревшим относительно production-маршрутизации и намеренно **не** был возвращён. Получи актуальную несекретную конфигурацию Caddy во время отдельного аудита VPS и сохрани как проверенную резервную копию с надлежащим редактированием чувствительных данных.
 
-Authorized administrator, original Selectel (не восстанавливать legacy пути, если отсутствуют):
+## Read-only аудит сервера (безопасен для повторения в историческом окружении)
+
+Выполняй на аутентифицированном VPS Selectel как уполномоченный администратор:
 
 ```bash
 systemctl is-enabled zolotoy-dev-certificate.timer
@@ -56,7 +63,7 @@ do
 done
 ```
 
-Exact PR branch source hashes:
+В checked-out копии **именно этой PR-ветки** вычисли соответствующие хеши исходников для сравнения с четырьмя установленными файлами скриптов/unit:
 
 ```bash
 sha256sum \
@@ -66,38 +73,40 @@ sha256sum \
   deploy/systemd/zolotoy-dev-certificate.timer
 ```
 
-Mismatch manual diff/review, not overwrite. Units comments/flags matter; live executable no .sh. Confirm next run, service success, cert not near expiry. Original December audit changed leaf fingerprint/notBefore, no deploy-hook failure, Caddy serves new cert local TLS. Never paste private keys/ACME JSON.
+Несовпадающий хеш требует **ручного diff/review**, а не автоматической перезаписи. Unit могут различаться безобидными комментариями или важными флагами команд; и те и другие нужно проверить. Обрати внимание, что действующий сервис ссылается на **установленный исполняемый файл** без расширения `.sh`.
 
-## Почему тогда требовался dedicated timer
+Подтверди, что `systemctl` показывает следующий запуск, сервис завершился успешно, а локальный сертификат не близок к истечению. Для декабрьского аудита дополнительно проверь изменившийся fingerprint leaf/new `notBefore`, отсутствие сбоя deploy hook и то, что Caddy обслуживает новый сертификат в локальном TLS-запросе. Никогда не вставляй содержимое приватного ключа или JSON ACME-аккаунта в тикет или чат.
 
-Historical Caddy explicit PEM /etc/caddy/zolotoy-dev-tls/current/{fullchain,privkey}.pem; manual cert no Caddy ACME. Flow:
+## Почему этому сертификату требовался отдельный timer
 
-1. root-owned oneshot via zolotoy-dev-certificate.timer ~03:00/15:00, randomized delay up to1h.
-2. lego5.5.2 existing account HTTP-01 webroot.
-3. Installer validates chain/hostname/key correspondence/expiry/perms, immutable cert dirs, atomic current.
-4. Caddy validate/force-reload only if changed, failed install rollback attempt/verify.
+Историческая production-конфигурация Caddy явно выбирала PEM-файлы в `/etc/caddy/zolotoy-dev-tls/current/{fullchain,privkey}.pem`. При заданном вручную сертификате Caddy не управляет его ACME-продлением. Спроектированный процесс:
 
-Oneshot inactive (dead) **between runs** normal. status0/SUCCESS with Skip renewal proves check, **not renewal/reload**.
+1. `zolotoy-dev-certificate.timer` вызывает принадлежащий root сервис `oneshot` примерно дважды в день (03:00 и 15:00 со случайной задержкой до 1 часа).
+2. Закреплённая версия `lego 5.5.2` использует существующий ACME-аккаунт и webroot HTTP-01 challenge.
+3. Установщик проверяет полную цепочку, hostname, соответствие приватного ключа, срок действия и права файлов, подготавливает неизменяемые каталоги сертификатов и атомарно переключает симлинк `current`.
+4. Caddy проверяется и принудительно перезагружается только при изменении установленного сертификата. Неуспешная установка предусматривает попытку отката и проверки.
 
-## Offline regressions
+Состояние автоматического сервиса `oneshot` — `inactive (dead)` **между запусками** — нормально. Сервис с `status=0/SUCCESS` при `Skip renewal` подтверждает работу запланированной проверки, **но не** успешное реальное продление и reload Caddy.
 
-Temp files/test certs/fake Caddy/lego, no Let's Encrypt/production:
+## Офлайн-регрессионные тесты
+
+Исходные тесты используют временные файлы, тестовые сертификаты и фиктивную команду Caddy/lego. Они не обращаются к Let's Encrypt или production-серверу:
 
 ```bash
 python3 -B -m unittest discover -s scripts/selectel-production -p 'test_*.py' -v
 ```
 
-Dedicated verify.yml step. No actual renew-certificate.sh/install-certificate.sh in CI: root-only on provisioned host.
+Это также отдельный шаг в `.github/workflows/verify.yml`. Избегай запуска реальных `renew-certificate.sh` или `install-certificate.sh` в CI: оба — операционные программы только для root на уже подготовленном сервере.
 
-## Recovery policy (историческая, отдельное разрешение)
+## Политика восстановления (под контролем администратора, не автоматизирована этим PR)
 
-1. Capture current nonsecret Caddy/config/units/binaries/checksums/lego --version. Encrypted cert/account backup and /etc/caddy/zolotoy-dev-tls/ outside GitHub; keep release/other sites untouched.
-2. Replacement restore reviewed routes/TLS behavior; not old PR#15 Caddyfile blindly.
-3. ACME credentials/private material only authorized protected backup, restrictive perms. If unavailable, separately approved issuance/reprovision; scripts cannot bootstrap missing account.
-4. /var/lib/zolotoy-dev-acme private account/cert root-only separated from publicly readable HTTP-01 output. umask022 only public challenge.
-5. Exact unit/script review/perms, install reviewed binaries root-owned, validate timer. Restart/forced renewal/issuance/reload/DNS **separate authorization** and rollback.
-6. Verify local HTTPS and trusted browser leaf, timer logs; app deploy independent TLS.
+1. Зафиксируй и проверь текущую **несекретную** конфигурацию Caddy, текущие unit `systemd`, точные бинарники, контрольные суммы и `lego --version`. Сохрани локальную зашифрованную резервную копию сертификата/аккаунта VPS и существующее дерево `/etc/caddy/zolotoy-dev-tls/` **вне GitHub**. Не затрагивай работающий релиз приложения и посторонние сайты.
+2. На заменяющем хосте сначала восстанови проверенные маршруты приложения и TLS-поведение Caddy из отдельно проверенной копии. Не применяй вслепую старый production Caddyfile PR #15.
+3. Восстанавливай ACME credentials/приватные материалы сертификата **только** из авторизованной защищённой копии с ограничительными правами. Если они недоступны, выполни отдельно одобренную процедуру выдачи/reprovisioning — два архивированных скрипта не могут bootstrap отсутствующий ACME-аккаунт.
+4. Подтверди правильное разделение `/var/lib/zolotoy-dev-acme` и HTTP-01 webroot: приватное состояние аккаунта и сертификата должно быть доступно только root; challenge path должен быть публично читаем Caddy. Исходные скрипты намеренно ограничивают `umask 022` только публичным выводом challenge.
+5. После проверки точных различий скриптов/unit и прав установи проверенные бинарники в принадлежащие root назначения, затем проверь настроенный timer. Любой restart, принудительное продление, ACME-выдача, TLS reload или DNS-операция требует **отдельной авторизации изменения** и плана отката.
+6. Проверь актуальный локальный HTTPS и доверенный leaf-сертификат, видимый браузеру, затем изучи журналы timer. Развёртывание production-сборки не зависит от продления сертификата.
 
-Reference app publishing: [Selectel production](SELECTEL_PRODUCTION.ru.md).
+Справочник публикации релизов приложения (не TLS): [Selectel production deployment](SELECTEL_PRODUCTION.ru.md).
 
-**Scope:** original repo change archives source/tests, not VPS install/DNS/Caddy/renewal/assets.
+**Scope:** это изменение репозитория архивирует только исходные материалы и тесты. Оно не устанавливает файлы VPS, не затрагивает Cloudflare DNS, не меняет Caddy, не инициирует продление сертификата и не публикует production assets.

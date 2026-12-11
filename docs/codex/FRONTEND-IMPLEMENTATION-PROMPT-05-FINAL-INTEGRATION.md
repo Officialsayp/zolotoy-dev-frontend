@@ -1,5 +1,7 @@
 # FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION
 
+**English** · [Русский](FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION.ru.md)
+
 You are Codex working directly inside the **existing single zolotoy.dev frontend repository after Foundation + Order + Auth + Notification + Shortener have been implemented**.
 
 This is an **integration/regression/production-readiness task only**. Do not add new product features and do not redesign the frontend.

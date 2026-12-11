@@ -93,7 +93,7 @@ See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/depl
 
 - [Portfolio/demo architecture](docs/frontend/PORTFOLIO_ARCHITECTURE.md)
 - [Backend requirements and service contracts](docs/backend-specs/)
-- [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.md)
+- [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.en.md)
 - [Go backend implementation](https://github.com/Officialsayp/zolotoy-dev-backend) — work in progress
 - [System architecture and project status](https://github.com/Officialsayp/zolotoy-dev)
 - [Cross-service infrastructure and recovery](https://github.com/Officialsayp/zolotoy-dev-infra)
@@ -180,13 +180,13 @@ Production-frontend обслуживает **Nginx на VPS Selectel**. GitHub A
 
 Cloudflare Worker сохраняется для предпросмотра и эталонной маршрутизации. Команда `npm run deploy` публикует отдельно в Cloudflare и **не** обновляет Selectel production. Продление TLS-сертификатов и аварийное восстановление сервера управляются отдельно от frontend-релизов.
 
-Подробности: [профиль Nginx](docs/deployment/NGINX.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.md), [staging retirement](docs/deployment/SELECTEL_STAGING.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
+Подробности: [профиль Nginx](docs/deployment/NGINX.ru.md), [production deployment](docs/deployment/SELECTEL_PRODUCTION.ru.md), [staging retirement](docs/deployment/SELECTEL_STAGING.ru.md). Старый [runbook Caddy/lego](docs/deployment/SELECTEL_TLS_RECOVERY.ru.md) — **исторический документ**, а не действующая инструкция для Nginx/Certbot.
 
 ### Документация и связанные репозитории
 
 - [Архитектура портфолио и демо](docs/frontend/PORTFOLIO_ARCHITECTURE.md)
 - [Требования и контракты backend-сервисов](docs/backend-specs/)
-- [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.md)
+- [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.ru.md)
 - [Реализация Go backend](https://github.com/Officialsayp/zolotoy-dev-backend) — в разработке
 - [Общая архитектура и статус проекта](https://github.com/Officialsayp/zolotoy-dev)
 - [Инфраструктура и восстановление](https://github.com/Officialsayp/zolotoy-dev-infra)
@@ -215,4 +215,6 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [03_notification_service — EN](docs/backend-specs/03_notification_service.en.md) · [RU](docs/backend-specs/03_notification_service.md)
 - [04_url_shortener — EN](docs/backend-specs/04_url_shortener.en.md) · [RU](docs/backend-specs/04_url_shortener.md)
 
-Translation backlog / Осталось перевести: MASTER_FRONTEND_PLAN.md (Russian companion; translate remaining Russian headings for a fully English edition). CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / Мастер-план — русская версия и английские заголовки. CLAUDE.md сохраняется без изменений.
+- [Master frontend plan — EN](docs/frontend/MASTER_FRONTEND_PLAN.en.md) · [RU](docs/frontend/MASTER_FRONTEND_PLAN.ru.md) · [Historical original](docs/frontend/MASTER_FRONTEND_PLAN.md)
+
+`CLAUDE.md` is a machine-readable import directive, not prose; it remains unchanged. / `CLAUDE.md` — машиночитаемая директива импорта, а не текст документации; она сохранена без изменений.

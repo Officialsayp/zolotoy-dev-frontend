@@ -1,5 +1,7 @@
 # MASTER FRONTEND PLAN — zolotoy.dev
 
+[English](MASTER_FRONTEND_PLAN.en.md) · [Русский](MASTER_FRONTEND_PLAN.ru.md)
+
 **Status:** historical architecture/specification. The URL topology, SEO model
 and single-shell statements in this plan are **superseded by
 [`PORTFOLIO_ARCHITECTURE.md`](PORTFOLIO_ARCHITECTURE.md)**: the site is now a

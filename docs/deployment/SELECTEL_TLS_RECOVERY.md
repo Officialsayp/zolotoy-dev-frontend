@@ -1,5 +1,9 @@
 # zolotoy.dev — Selectel TLS renewal and disaster recovery
 
+**English** · [Русский](SELECTEL_TLS_RECOVERY.ru.md)
+
+> Historical Caddy/lego document. The current VPS uses Nginx and Certbot; the legacy timer is disabled. For current operations, see the [infrastructure Certbot/systemd runbook](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/certbot-systemd-recovery.md) and [operational acceptance index](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md). Do not apply the old procedure on the current VPS.
+
 This is an **operator reference**, not a deployment instruction or proof that a
 repository file matches the currently installed VPS file. Do **not** run a
 certificate renewal, change Caddy, replace any `systemd` unit or copy a private

@@ -1,5 +1,7 @@
 # Selectel staging routing contract
 
+**English** · [Русский](SELECTEL_ROUTING.ru.md)
+
 > **2026-12-09:** public Selectel staging retirement is approved. This document describes the historical route contract and isolated test fixtures, not an instruction to restore a live staging host. See [retirement plan](SELECTEL_STAGING.md).
 
 The reference is the built `src/edge/worker.ts` plus `wrangler.jsonc` and

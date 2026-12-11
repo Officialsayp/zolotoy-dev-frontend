@@ -1,18 +1,24 @@
-# FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH — русская версия
+# FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH
 
-> [English original](FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH.md) · Перевод исторического промпта; текущий код и актуальные контракты необходимо проверять перед использованием.
+[English](FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH.md) · **Русский**
+
+> Перевод исторического промпта. Перед применением сверяйте текущие код, инструкции и контракты.
 
 ## Последовательная предпосылка
 
-Foundation и Order уже реализованы. Переиспользуй общие слои. Не переписывай Order; после изменений общего auth/401 выполни его regression tests.
+Считай, что Foundation и Order уже реализованы. Переиспользуй существующие router/shell/API/error/MSW/test/auth-capability boundaries. Реализуй Auth без переписывания Order; после изменений Auth повторно выполни релевантные regression tests Order, поскольку общее auth/401 behavior может повлиять на него.
 
-## Обязательное соблюдение специфики Auth
+## Обязательные напоминания о соответствии Auth
 
-Registration, login, profile, sessions/devices, revoke-one, logout-all, admin-only, RBAC, bootstrap/guards, access token в памяти, cookie refresh, координация 401, 403, expiry/revocation/replay, rate limits; без хранения токенов в Storage.
+Сохраняй полный план Auth: registration, login, profile, sessions/devices, revoke-one, logout-all, admin-only route, **RBAC**, bootstrap и route guards, in-memory access-token lifecycle, cookie-compatible refresh flow, координация refresh при concurrent 401, обработка 403, последствия session expiration/revocation/replay и UX rate limit. Никогда не перепроектируй хранение refresh token вокруг `localStorage` или `sessionStorage`.
 
 ## Контракт выполнения задачи Codex в репозитории
 
-Это задача по **реальному изменению репозитория**. Не ограничивайся планированием и не возвращай набор исходных файлов для ручного копирования, если доступны инструменты редактирования репозитория или терминал.
+Ты реализуешь **frontend-модуль Auth Service и общий жизненный цикл браузерной аутентификации для zolotoy.dev**.
+
+Frontend Auth чувствителен к безопасности. Удобство браузера никогда не должно ослаблять backend-модель token/session.
+
+Это задача по **реальному изменению репозитория**. Не останавливайся на планировании и не возвращай набор исходных файлов для ручного копирования, когда доступны инструменты редактирования репозитория/терминал.
 
 ### Приоритет источников
 
@@ -24,29 +30,29 @@ backend MD
         -> local Codex choice
 ```
 
-Если обнаружено реальное противоречие, укажи его явно. Не меняй молча правила backend или глобальную архитектуру frontend.
+Если появляется реальное противоречие, укажи его явно. Не меняй молча правила backend или глобальную frontend-архитектуру.
 
 ### Перед любыми изменениями — обязательное изучение репозитория
 
-Изучи все доступные применимые элементы:
+Изучи все релевантные доступные элементы:
 
-1. Корень репозитория и текущий рабочий каталог.
-2. Применимые файлы `AGENTS.md` / `AGENTS.override.md` и область их действия.
-3. `git status` и текущие незакоммиченные изменения.
-4. `package.json`, lockfile и фактически используемый менеджер пакетов.
-5. Текущую структуру каталогов.
-6. Конфигурацию Vue/Vite/TypeScript/lint/test/build.
-7. Маршрутизатор, layouts и навигацию.
-8. Общие UI-компоненты и design tokens.
-9. Общий слой API/HTTP/ошибок/конфигурации.
-10. Общую инфраструктуру mock/MSW/сценариев.
-11. Существующие тесты и тестовые утилиты.
-12. Применимые README, документацию, OpenAPI и сгенерированные клиенты.
-13. Модули сервисов, уже реализованные по предыдущим промптам.
+1. корень репозитория/текущий рабочий каталог;
+2. применимые файлы `AGENTS.md` / `AGENTS.override.md` и их область действия;
+3. `git status` и текущие незакоммиченные изменения;
+4. `package.json`, lockfile и фактический менеджер пакетов;
+5. текущая структура каталогов;
+6. Vue/Vite/TypeScript/lint/test/build configuration;
+7. router и layouts/navigation;
+8. общие UI/design tokens;
+9. общий API/HTTP/error/config layer;
+10. общая mock/MSW/scenario infrastructure;
+11. существующие tests/test utilities;
+12. релевантные README/docs/OpenAPI/generated clients;
+13. модули сервисов, уже реализованные предыдущими prompts.
 
-Не предполагай, что репозиторий чистый. Не перезаписывай пользовательские изменения.
+Не предполагай чистый репозиторий и не перезаписывай пользовательские изменения.
 
-### Перед редактированием — представь компактный перечень
+### Перед редактированием — выведи этот компактный inventory
 
 ```text
 CREATE:
@@ -64,22 +70,22 @@ CONTRACT/TBD NOTES:
 
 Затем непосредственно реализуй задачу в файлах репозитория.
 
-### Правила Git и границ задачи
+### Правила Git/scope
 
-- Не создавай второе Vue-приложение или репозиторий.
-- Переиспользуй существующие маршрутизатор, дизайн-систему, HTTP-клиент, модель ошибок, запуск MSW, тестовую инфраструктуру и конфигурацию.
+- Не создавай второе Vue-приложение/репозиторий.
+- Переиспользуй существующие router, design system, HTTP client, error model, MSW bootstrap, test infrastructure и configuration.
 - Не используй `git reset --hard`, `git clean -fd`, force push, деструктивный checkout/revert и не удаляй пользовательские изменения.
-- Не выполняй commit/push без прямого указания пользователя.
-- Не исправляй масштабные посторонние проблемы. Если сторонняя проблема блокирует задачу, внеси минимально необходимое исправление и сообщи об этом.
-- Перед итоговым ответом изучи `git diff` / `git status`.
+- Не выполняй commit или push, если пользователь явно не попросил.
+- Не исправляй широкие посторонние проблемы. Если посторонняя проблема блокирует задачу, внеси минимально необходимое исправление и сообщи о нём.
+- Изучи `git diff`/`git status` до итогового ответа и убедись, что patch соответствует scope задачи.
 
 ### Правила зависимостей
 
-Прежде чем добавлять зависимость, проверь встроенные и уже установленные альтернативы, разрешение в мастер-плане, конкретную пользу и стоимость сопровождения. Не мигрируй framework, router, state management, HTTP, mock, test или UI-библиотеки в рамках задачи отдельного сервиса.
+До добавления dependency проверь установленные/нативные альтернативы, одобрение мастер-плана, конкретную пользу и стоимость сопровождения. Никаких framework/router/state-management/HTTP/mock/test/UI-library migrations внутри этой задачи сервиса.
 
 ### Обязательный цикл проверок
 
-После завершения логически цельных частей реализации и перед завершением задачи запускай реальные скрипты репозитория, когда они доступны:
+После связных фрагментов реализации и до завершения используй фактические scripts/tools репозитория. Минимум при наличии:
 
 ```text
 lint
@@ -89,41 +95,82 @@ lint
 -> production build
 ```
 
-При ошибке: изучи причину, исправь регрессии текущей задачи и повтори проверку. Не заявляй об успешном выполнении команды, которую не запускал. Если проверка ограничена средой, укажи точную команду, причину и непроверенную область.
+При сбоях: изучить → исправить регрессии текущей задачи → повторить. Никогда не заявляй, что команда прошла, если она не была успешно выполнена. Если ограничения среды препятствуют проверке, сообщи точную attempted command, причину сбоя и непроверенную область.
 
 ## Обязательные источники
 
-Прочитай полностью `02_auth_service.md`, мастер-план (1–13, 15, 18–28), текущие общие клиенты, router, store и mock. Более новые контракты обновляют adapter и tests. Не представляй предложенный контракт как фактический.
+До написания кода:
 
-## Зафиксированные стек и архитектура
+1. Прочитай `02_auth_service.md` полностью; это источник истины backend.
+2. Прочитай `MASTER_FRONTEND_PLAN.md`, особенно разделы 1–13, 15, 18–28.
+3. Изучи текущие shared HTTP client, router, Pinia setup, Query client и mock infrastructure.
+4. Если MD/OpenAPI теперь разрешает TBD мастер-плана, используй источник и соответствующим образом обнови adapter/tests.
 
-Vue 3 SPA, strict TypeScript, Vite, Router, `<script setup lang="ts">`, TanStack Query, Pinia для auth и клиентского состояния, общий native fetch / сгенерированный OpenAPI-клиент, MSW, точечный Zod, общая дизайн-система, kebab-case, Vitest/Vue Test Utils/Playwright. Без Nuxt/Axios/Redux, microfrontends или крупного UI framework.
+Никогда не представляй предложенный DTO/cookie behavior как существующий backend contract.
+
+## Зафиксированный глобальный стек/архитектура
+
+Используй существующую архитектуру zolotoy.dev:
+
+- одну Vue 3 + TypeScript + Vite SPA;
+- Vue Router;
+- Vue SFC `<script setup lang="ts">`;
+- TanStack Query для server data;
+- Pinia только для auth lifecycle/in-memory token/principal client state;
+- общий native-fetch HTTP layer, позднее generated OpenAPI client;
+- MSW network-level mocks;
+- Zod в узкой области;
+- общую дизайн-систему;
+- kebab-case files;
+- Vitest + Vue Test Utils + узкий Playwright.
+
+Не добавляй Nuxt/Axios/Redux/микрофронтенды/большой IAM UI/component framework.
 
 ## Зафиксированная модель безопасности браузера
 
-Access token только в памяти; refresh token — opaque cookie backend с HttpOnly, Secure, SameSite. Не храни токены в localStorage/sessionStorage/IndexedDB или persist Pinia. Используй credentials: include согласно контракту; Authorization: Bearer через общий транспорт. Не предоставляй raw refresh UI и не логируй токены.
+Live browser baseline:
 
-Cookie/response/CSRF детали остаются TBD; изолируй их адаптером. Не выдумывай поля.
+- access token: **только в памяти**;
+- refresh token: cookie backend `HttpOnly; Secure; SameSite`;
+- никогда не хранить refresh token в localStorage/sessionStorage/IndexedDB/Pinia;
+- никогда не сохранять access token в localStorage/sessionStorage по умолчанию;
+- refresh/logout requests используют `credentials: include` согласно окончательному контракту;
+- resource APIs получают `Authorization: Bearer <access>` через shared HTTP layer;
+- компоненты никогда не получают raw refresh token;
+- не отображать/логировать bearer values.
 
-## Поведение Auth из источников
+Если текущий Auth OpenAPI не закрепил browser cookie/response/CSRF details, сохраняй их явно TBD и реализуй через заменяемый API adapter/MSW contract. Не переходи на refresh tokens в localStorage только ради упрощения demo.
 
-Роли:
+## Поведение Auth из источника
+
+Основные роли:
 
 ```text
 user
 admin
 ```
 
-Статусы:
+Статусы пользователя:
 
 ```text
 active
 blocked
 ```
 
-Короткоживущий JWT access; opaque refresh хранится хешированным и ротируется. Reuse означает возможную компрометацию, отзыв семейства и повторный вход. Logout текущей/всех сессий; blacklist access tokens вне MVP. UI не является authority.
+Основная семантика сессий:
 
-## Зафиксированные маршруты
+- access JWT короткоживущий;
+- opaque random refresh token хешируется при хранении;
+- каждый refresh ротирует токен;
+- повторное использование старого refresh token указывает на возможную компрометацию;
+- core strict replay policy отзывает token/session family и требует новый login;
+- существуют logout current и logout all;
+- access blacklist не MVP;
+- route/frontend authorization никогда не является авторитетной.
+
+## Фиксированные маршруты
+
+Используй маршруты источника:
 
 ```text
 POST   /api/v1/auth/register
@@ -137,7 +184,7 @@ DELETE /api/v1/me/sessions/{session_id}
 GET    /api/v1/admin/example
 ```
 
-JWKS, health, metrics и Swagger — операционные ссылки, не UI-функции.
+JWKS/health/metrics/swagger — операционные ссылки, а не обычные app-data calls.
 
 ## Обязательные frontend-маршруты
 
@@ -151,59 +198,151 @@ JWKS, health, metrics и Swagger — операционные ссылки, не
 
 ## Автомат состояний Auth
 
+Реализуй явные client states:
+
 ```text
 unknown
 anonymous
 authenticated
 ```
 
-refreshing — временное состояние. Bootstrap: refresh → access в памяти → /me → authenticated. Нет действительной сессии — anonymous, а не фатальная ошибка. Инфраструктурные сбои нормализуй с возможностью retry. Не показывай защищённый UI до разрешения unknown.
+`refreshing` может быть временным coordinator state.
 
-## Обязательный координатор single-refresh
+При запуске приложения:
 
-Одновременные защищённые 401 ожидают один refresh. Ротация выполняется один раз, токен обновляется; каждый запрос повторяется максимум один раз. Refresh не вызывает сам себя; 403 не вызывает refresh. При неуспехе очищай auth/query cache; при reuse показывай безопасное сообщение о повторном входе. Протестируй конкурентность и все ветви.
+1. состояние `unknown`;
+2. попытка cookie-based refresh/bootstrap;
+3. успех -> memory access token -> `/me` -> authenticated;
+4. нет валидной refresh session -> anonymous без fatal app error;
+5. infrastructure failure -> нормализованное service error/retry behavior согласно дизайну.
+
+Защищённые маршруты не должны кратковременно показывать authenticated content, пока состояние `unknown`.
+
+## Обязательный single-refresh coordinator
+
+Strict token rotation делает это критичным.
+
+Когда несколько защищённых запросов получают 401:
+
+- первый допустимый запрос запускает ровно один refresh promise;
+- остальные ожидают его;
+- refresh ротирует cookie один раз;
+- успешный refresh обновляет memory token;
+- каждый исходный запрос повторяется максимум один раз;
+- сам refresh request не может рекурсивно запустить refresh;
+- 403 никогда не запускает refresh;
+- сбой refresh согласованно очищает auth/query state;
+- безопасная reuse-detected error направляет на sign-in с сообщением о безопасности.
+
+Напиши отдельные concurrency tests этого поведения.
 
 ## Обязательный объём UI
 
-Registration, login, profile, sessions/devices, отзыв одной сессии, logout-all, admin-only, guards, bootstrap, expiry, повторный вход и rate-limit handling. Не реализуй social/OAuth, MFA, password reset, WebAuthn, администрирование пользователей, пока это не входит в scope.
+Реализуй:
+
+- register;
+- login;
+- profile;
+- sessions/device list;
+- revoke одной сессии;
+- logout current;
+- logout all;
+- admin-only demo page;
+- route guards;
+- session-expiration UX;
+- последствия refresh failure/revocation/replay;
+- обработку 401/403/rate-limit;
+- loading/empty/error states;
+- responsive/a11y behavior.
+
+Не реализуй social login, OAuth provider UI, MFA, password reset, WebAuthn, user-admin console, если source scope явно не изменён.
 
 ## Правила security UX
 
-Generic invalid credentials, поддержка autocomplete, без JWT inspector и логирования credentials. Redirect только внутренний. 403 не означает logout. Безопасное отображение error codes. Logout очищает cache.
+- invalid login остаётся общим; не раскрывать user-not-found и wrong-password;
+- поддерживать password-manager autocomplete, а не отключать его;
+- без raw JWT/token inspector по умолчанию;
+- не логировать passwords/token responses;
+- безопасный redirect после login принимает только внутренние маршруты;
+- 403 отображает access denied без logout;
+- blocked/revoked/reused error text следует безопасному backend code mapping;
+- logout очищает authenticated Query cache.
 
 ## Страница сессий
 
-Только безопасные contract fields; current marker — если возвращён backend. Без хешей, lineage или raw IP, если не предусмотрено. Подтверждение revoke-one и logout-all; предупреди, что logout-all завершает и текущую сессию.
+Отображай только безопасные поля, реально возвращённые контрактом. Device label/current-session indicator допустимы только при предоставлении API. Не раскрывай token hash, refresh lineage/family secrets или ненужный raw IP.
 
-## Mock
+Revoke одной сессии использует подтверждение. Logout-all явно предупреждает о завершении текущей browser session.
 
-Детерминированные сценарии: anonymous, обычный user, admin, invalid credentials, duplicate, blocked, expired access с успешным refresh, expired refresh, revoked session, reuse с отзывом семейства, login rate limited. Не отдавай raw refresh token в UI.
+## Требования mock
 
-## Тестирование
+Детерминированные MSW scenarios минимум:
 
-Проверь bootstrap unknown, guards/roles, access memory-only, concurrent 401 с одним refresh, максимум один replay на запрос, refresh без рекурсии, 403 без refresh/logout, clearing auth/cache, revoke-one, logout-all, reuse с безопасной причиной повторного входа, ошибки и rate limit, Playwright E2E. 
+- anonymous;
+- active normal user;
+- active admin;
+- invalid credentials;
+- duplicate email;
+- blocked user;
+- access expired + refresh success;
+- refresh expired;
+- session revoked;
+- refresh reuse detected/family revoked;
+- login rate limited.
 
-## Сохраняемые TBD контрактов
+Mock UI никогда не получает значение refresh token. Симулируй replay через mock server state/scenario controls, а не раскрытием real-style cookie secret компонентам.
 
-Точные browser login response, refresh response/Set-Cookie/no-session status, logout clearing, CSRF, session list/current marker, семантика регистрации и безопасные коды ошибок. Не скрывай их.
+## Требования тестирования
+
+Как минимум:
+
+- bootstrap unknown state;
+- protected route redirect;
+- отсутствие token persistence в Storage;
+- concurrent 401 -> один refresh;
+- request повторяется один раз;
+- refresh 401 без рекурсии;
+- 403 без refresh;
+- refresh failure очищает auth/caches;
+- reuse detection сохраняет безопасную причину sign-in;
+- sessions revoke/logout-all behavior;
+- normal user admin 403;
+- критичный Playwright auth demo.
+
+## TBD контрактов, которые надо оставить видимыми
+
+Пока source/OpenAPI не закрепит их:
+
+- точный login request/browser response;
+- refresh request/response/Set-Cookie;
+- no-session status/code;
+- logout cookie-clearing semantics;
+- CSRF mechanism;
+- безопасный session list DTO/current marker;
+- register success semantics;
+- внешние безопасные error codes.
 
 ## Критерии завершения задачи Codex
 
-**Не** отмечай задачу завершённой, пока:
+**Не** отмечай эту задачу завершённой, пока не выполнены все условия:
 
-- требуемая функциональность не реализована в файлах репозитория;
-- не сохранены правила backend MD и мастер-плана;
-- общая инфраструктура не переиспользована вместо повторного создания;
-- deterministic mock mode не работает без Go backend;
-- компоненты напрямую импортируют fixtures;
-- отсутствуют loading, empty и применимые error/auth/conflict состояния;
-- не проверены responsive desktop/tablet/mobile, длинные идентификаторы, тексты и overflow;
-- не сохранён accessibility baseline;
-- не добавлены или не обновлены тесты;
-- не пройдены lint/typecheck (если доступны), применимые тесты, production build и обязательные применимые E2E (если запускаются);
-- не изучены `git diff` и `git status`;
-- присутствуют посторонние изменения, кроме минимальных исправлений блокирующих проблем;
-- не обновлены документация и примеры конфигурации при изменении поведения или конфигурации;
-- выполнены commit/push без явного указания пользователя.
+- требуемая функциональность реализована в файлах репозитория;
+- правила backend MD и мастер-плана сохранены;
+- shared infrastructure переиспользуется, а не пересоздаётся;
+- deterministic mock mode работает без Go backend для этого модуля;
+- компоненты не импортируют fixtures напрямую;
+- loading, empty и релевантные error/auth/conflict states реализованы;
+- responsive desktop/tablet/mobile behavior изучено, включая длинные identifiers/text и overflow;
+- релевантный accessibility baseline сохранён;
+- релевантные тесты добавлены/обновлены;
+- lint проходит, если доступен;
+- typecheck проходит, если доступен;
+- релевантные тесты проходят;
+- production build проходит;
+- обязательный релевантный E2E проходит, где запускается;
+- `git diff`/`git status` изучены;
+- посторонние изменения отсутствуют или явно обозначены как минимальные blocker fixes;
+- документация/config examples обновлены при изменении behavior/config;
+- commit/push не выполнялись без явной инструкции.
 
-В итоговом ответе перечисли изменённые файлы, реализованное поведение, фактически выполненные проверки, нерешённые TBD контрактов источников и ограничения среды. Не вставляй полное содержимое файлов, если пользователь явно не попросил об этом.
+Итоговый ответ должен суммировать: изменённые файлы, реализованное поведение, фактически запущенные проверки/результаты, нерешённые source-contract TBD и любые ограничения среды. Не вставляй полное содержимое каждого файла, если пользователь явно не попросил.
