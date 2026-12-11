@@ -173,7 +173,7 @@ Generic invalid credentials, поддержка autocomplete, без JWT inspect
 
 ## Страница сессий
 
-Только безопасные contract fields; current marker — если возвращён backend. Без хешей, lineage или raw IP, если не предусмотрено. Подтверждение revoke/logout-all.
+Только безопасные contract fields; current marker — если возвращён backend. Без хешей, lineage или raw IP, если не предусмотрено. Подтверждение revoke-one и logout-all; предупреди, что logout-all завершает и текущую сессию.
 
 ## Mock
 
@@ -181,7 +181,7 @@ Generic invalid credentials, поддержка autocomplete, без JWT inspect
 
 ## Тестирование
 
-Login/register и validation, bootstrap unknown, guards/roles, access memory-only, concurrent 401 один refresh, replay максимум один раз, refresh без рекурсии, 403 без refresh/logout, clearing auth/cache, revoke/logout-all, reuse/error/rate limit и E2E. 
+Проверь bootstrap unknown, guards/roles, access memory-only, concurrent 401 с одним refresh, максимум один replay на запрос, refresh без рекурсии, 403 без refresh/logout, clearing auth/cache, revoke-one, logout-all, reuse с безопасной причиной повторного входа, ошибки и rate limit, Playwright E2E. 
 
 ## Сохраняемые TBD контрактов
 
@@ -203,7 +203,7 @@ Login/register и validation, bootstrap unknown, guards/roles, access memory-onl
 - не пройдены lint/typecheck (если доступны), применимые тесты, production build и обязательные применимые E2E (если запускаются);
 - не изучены `git diff` и `git status`;
 - присутствуют посторонние изменения, кроме минимальных исправлений блокирующих проблем;
-- не обновлены документация и примеры конфигурации при изменении поведения;
+- не обновлены документация и примеры конфигурации при изменении поведения или конфигурации;
 - выполнены commit/push без явного указания пользователя.
 
-В итоговом ответе перечисли изменённые файлы, реализованное поведение, фактически выполненные проверки, нерешённые TBD контрактов источников и ограничения среды. Не вставляй полное содержимое файлов.
+В итоговом ответе перечисли изменённые файлы, реализованное поведение, фактически выполненные проверки, нерешённые TBD контрактов источников и ограничения среды. Не вставляй полное содержимое файлов, если пользователь явно не попросил об этом.

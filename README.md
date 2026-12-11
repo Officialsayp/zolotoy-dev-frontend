@@ -200,4 +200,14 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [Portfolio architecture — EN](docs/frontend/PORTFOLIO_ARCHITECTURE.md) · [RU](docs/frontend/PORTFOLIO_ARCHITECTURE.ru.md)
 - [Codex adaptation history — EN](docs/frontend/CODEX_ADAPTATION_CHANGELOG.md) · [RU](docs/frontend/CODEX_ADAPTATION_CHANGELOG.ru.md)
 
-Translation backlog / Осталось перевести: AGENTS.md, four backend specifications, six implementation prompts, MASTER_FRONTEND_PLAN.md, SELECTEL_ROUTING.md and SELECTEL_TLS_RECOVERY.md. CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / CLAUDE.md — служебная директива импорта, не текст документации; сохраняется без изменений.
+- [AGENTS — RU](AGENTS.ru.md)
+- [Selectel routing — RU](docs/deployment/SELECTEL_ROUTING.ru.md)
+- [Selectel TLS recovery — RU](docs/deployment/SELECTEL_TLS_RECOVERY.ru.md)
+- [00-FOUNDATION — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-00-FOUNDATION.ru.md)
+- [01-ORDER — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER.ru.md)
+- [02-AUTH — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH.ru.md)
+- [03-NOTIFICATION — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-03-NOTIFICATION.ru.md)
+- [04-SHORTENER — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER.ru.md)
+- [05-FINAL-INTEGRATION — RU](docs/codex/FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION.ru.md)
+
+Translation backlog / Осталось перевести: four Russian backend specifications into English; the mixed-language MASTER_FRONTEND_PLAN.md into both languages. CLAUDE.md is a machine-readable import directive, not prose; preserve it unchanged. / Четыре русскоязычные backend-спецификации — на английский; смешанный мастер-план — в обе языковые версии. CLAUDE.md сохраняется без изменений.
