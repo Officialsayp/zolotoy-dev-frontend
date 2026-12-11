@@ -1881,3 +1881,290 @@ Mock-сценарии:
 Для демонстрации replay на интервью контроллер mock-сценария может перевести **server-side mock state** в replay-detected. Не добавлять кнопку UI, читающую/повторно использующую реальный HttpOnly refresh token.
 
 ---
+
+# 16. План frontend Notification Service
+
+## 16.1 Цель frontend
+
+Notification UI — **операционная/admin-консоль механизмов доставки**. Она должна делать понятной следующую цепочку:
+
+```text
+order event
+  -> durable notification job(s)
+     -> delivery attempt 1
+     -> retry_wait
+     -> attempt 2...
+     -> sent OR dead
+```
+
+Это явно не:
+
+- marketing dashboard;
+- campaign builder;
+- email editor;
+- CRM;
+- segmentation UI;
+- продукт массовой рассылки.
+
+Визуальное повествование должно подчёркивать at-least-once processing, durable jobs, retries, provider results и ручное восстановление.
+
+## 16.2 Маршруты и страницы
+
+### `/notifications` — список jobs
+
+Содержимое:
+
+- операционный заголовок/подзаголовок;
+- требуемые источником фильтры:
+  - status;
+  - channel;
+  - event type;
+- keyset pagination;
+- таблица jobs;
+- необязательная компактная сводка health только из реального stats API; иначе ссылка Grafana.
+
+Рекомендуемые столбцы:
+
+- job ID;
+- event type;
+- channel;
+- recipient — в списке маскировать по frontend proposal, где практично;
+- status;
+- attempt count;
+- next attempt at;
+- last error code;
+- created at;
+- sent at при завершении.
+
+**PROPOSED CONTRACT:** имена query parameters для status/channel/event type и cursor не закреплены источником, хотя фильтрация и keyset pagination требуются. Согласовать в OpenAPI до real integration.
+
+### `/notifications/:notificationId` — детали job
+
+Это главная демонстрационная страница.
+
+Рекомендуемая композиция:
+
+1. **Event origin card**
+   - `event_id`;
+   - `event_type`;
+   - время occurred/received, если API возвращает;
+   - producer;
+   - aggregate/order ID;
+   - correlation ID.
+
+2. **Job card**
+   - job ID;
+   - channel;
+   - безопасное отображение recipient;
+   - template key;
+   - status;
+   - attempt count;
+   - next attempt;
+   - provider message ID, если безопасно;
+   - last error code;
+   - created/updated/sent timestamps.
+
+3. **Attempts timeline**
+   - номер попытки;
+   - started/finished;
+   - result;
+   - provider status;
+   - безопасный error code;
+   - latency ms.
+
+4. **Operational actions**
+   - manual Retry только для допустимых терминальных delivery jobs;
+   - внешние ссылки Grafana/Mailpit при настройке.
+
+**TBD:** точная форма response `GET /notifications/{id}`. Frontend proposal — возвращать job вместе с delivery attempts или отношением/ссылкой, достаточными для их рендеринга. Источник определяет поля хранения, но не JSON DTO.
+
+### `/notifications/events/:eventId` — просмотр события
+
+Использовать точный маршрут `GET /api/v1/events/{event_id}`.
+
+Назначение:
+
+- показать метаданные входного события;
+- показать, было ли событие consumed/deduplicated, если response предоставляет это;
+- показать все notification jobs, созданные из события, если API предоставляет их;
+- ссылка на детали каждой job.
+
+**TBD:** event response DTO и включены ли связанные jobs.
+
+## 16.3 Лучшее визуальное представление event → job → attempts
+
+Использовать простой семантический **вертикальный операционный поток**, а не canvas graph library:
+
+```text
+[ Event: order.paid.v1 ]
+          |
+          +--> [ Email job: sent ]
+          |       |- Attempt #1: provider 500, 184 ms
+          |       |- Attempt #2: provider 429, 92 ms
+          |       `- Attempt #3: sent, 121 ms
+          |
+          `--> [ Telegram job: ... ]   # only if that channel/job exists
+```
+
+Позднее реализация может использовать CSS borders/lines и обычные cards. Это доступнее и проще node graph, при этом причинность очевидна.
+
+Не представлять внутренности Kafka partition как состояния job.
+
+## 16.4 UI статуса job
+
+Точные статусы из источника:
+
+- `pending`;
+- `processing`;
+- `retry_wait`;
+- `sent`;
+- `dead`;
+- `cancelled`.
+
+Семантика:
+
+- `pending`: в очереди и доступна при наступлении расписания;
+- `processing`: получена worker;
+- `retry_wait`: предыдущая попытка завершилась retryable failure, ожидание `next_attempt_at`;
+- `sent`: успешный результат provider зафиксирован;
+- `dead`: исчерпан retry budget или переведена в терминальное состояние;
+- `cancelled`: дальнейшей доставки нет.
+
+В источнике **нет универсального статуса job `failed`**. Формулировки frontend не должны выдумывать его. Failure представлен результатами попыток и статусом job `retry_wait` либо `dead`.
+
+## 16.5 Retry UX
+
+Source admin API содержит:
+
+```text
+POST /api/v1/notifications/{id}/retry
+```
+
+Core UI policy:
+
+- показывать Retry для jobs `dead`;
+- не показывать manual Retry для `sent` или `cancelled`;
+- `pending`, `processing`, `retry_wait` уже контролируются worker/retry policy и по умолчанию не должны получать дублирующее ручное действие;
+- если backend позже разрешает больше статусов, явно закрепить их в API/domain policy.
+
+Retry dialog:
+
+- безопасно идентифицировать job/channel;
+- объяснить, что manual retry создаёт ещё одну попытку доставки, а crash-window semantics внешнего provider могут допускать редкий duplicate side effect;
+- подтвердить один раз;
+- инвалидировать/refetch job и attempts после response.
+
+**TBD:** переводит ли `POST retry` job сразу в `pending`, создаёт новую job или применяет другой явный переход. Frontend должен следовать response contract, а не предполагать.
+
+## 16.6 Kafka DLQ и dead delivery jobs
+
+UI должен явно сохранять различие источника:
+
+### Kafka DLQ
+
+`notifications.dlq.v1` содержит poison/unparseable/unprocessable events.
+
+Текущий admin API **не имеет endpoint для списка Kafka DLQ messages**.
+
+Поэтому:
+
+- без фальшивой `DLQ page` в core frontend;
+- shell/module может ссылаться на настроенный Kafka UI/Grafana;
+- если будущий API намеренно добавляется, он становится новой source-backed feature.
+
+### Dead delivery job
+
+Валидное событие обработано, а конкретное уведомление исчерпало delivery retry policy. Это видно через `notification_jobs.status=dead` и может повторяться через существующий admin API.
+
+Это различие следует указать в поясняющем тексте jobs page, поскольку это важная interview-концепция.
+
+## 16.7 Статистика
+
+Источник требует простой статистики success/failure и определяет богатые Prometheus metrics, но HTTP admin API не определяет statistics endpoint.
+
+Поэтому:
+
+**PROPOSED CONTRACT — not fixed by backend specification:**
+
+```text
+GET /api/v1/notifications/stats
+```
+
+Возможная минимальная response view:
+
+```text
+window
+sent
+retry_wait
+dead
+processing
+pending
+success_rate
+provider_latency_p95?   # preferably observability system, not duplicated if expensive
+```
+
+Однако предпочтительное решение scope:
+
+- добавлять небольшую полоску stats в приложении только если backend намеренно предоставляет недорогой admin stats endpoint;
+- иначе не вычислять вводящую в заблуждение «глобальную статистику» по одной пагинированной странице;
+- использовать ссылку `Open Grafana` для реальных операционных метрик.
+
+Так сохраняется честность владения observability.
+
+## 16.8 Polling / live operational state
+
+WebSocket/SSE API не определён.
+
+**Frontend proposal — not fixed by backend specification:**
+
+- использовать TanStack Query polling с умеренным интервалом (например 5 s) на активных job detail, пока статус `pending`, `processing` или `retry_wait`;
+- остановить/снизить polling при `sent`, `dead`, `cancelled`;
+- приостанавливать при скрытой вкладке, где позволяет library/default behavior;
+- list page может иметь ручное обновление и необязательный медленный polling в mock/demo mode.
+
+Это presentation behavior, не требующее нового backend API.
+
+## 16.9 Отображение ошибок/результатов
+
+Attempts показывают только безопасные структурированные поля:
+
+- `result`;
+- `provider_status`;
+- `error_code`;
+- `latency_ms`.
+
+Не показывать:
+
+- provider secrets;
+- raw exception stack;
+- полный чувствительный template payload;
+- SMTP/API credentials;
+- raw headers, если явно не очищены.
+
+Provider `429` должен визуально отличаться от permanent invalid-recipient errors, поскольку объясняет причину планирования retry.
+
+## 16.10 Конфиденциальность
+
+Backend job хранит `recipient`; operational UI нужна достаточная информация для идентификации job, но список по умолчанию может снизить раскрытие:
+
+- email: `u***@example.com` в списке;
+- Telegram/user identifiers: сокращать/маскировать при уместности;
+- detail может показывать полный recipient только admin, если backend contract разрешает.
+
+Это **frontend privacy proposal**, а не утверждение, что backend уже редактирует DTO.
+
+## 16.11 Mock-сценарии Notification
+
+- `notifications-happy-sent`;
+- `notifications-duplicate-event`;
+- `notifications-retry-then-sent`;
+- `notifications-retry-to-dead`;
+- `notifications-permanent-error-dead`;
+- `notifications-manual-retry-success`;
+- `notifications-empty`;
+- `notifications-forbidden`;
+- `notifications-service-unavailable`.
+
+Детерминированное mock time следует привязать к фиксированным часам/scenario epoch, чтобы `next_attempt_at` и attempt history случайно не сдвигались после каждого refresh.
+
+---
