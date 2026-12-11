@@ -3691,3 +3691,296 @@ Shortener намеренно перенаправляет наружу, но val
 - production/live deployment не должен предоставлять destructive scenario reset controls.
 
 ---
+
+# 25. Этапы реализации Codex и рабочий процесс репозитория
+
+Архитектура реализуется через **шесть последовательных задач Codex**, а не одну огромную задачу. Каждая задача редактирует один и тот же репозиторий и начинается с изучения текущего состояния вместо предположения, что предыдущий prompt создал точный шаблон.
+
+Обязательная последовательность prompt:
+
+```text
+PROMPT-00 FOUNDATION
+  -> PROMPT-01 ORDER
+    -> PROMPT-02 AUTH
+      -> PROMPT-03 NOTIFICATION
+        -> PROMPT-04 SHORTENER
+          -> PROMPT-05 FINAL INTEGRATION
+```
+
+Этот порядок намеренно оставляет Order первым после Foundation, поскольку это сильнейший модуль портфолио, который может работать с детерминированными mock principals до появления полного Auth UI. Foundation создаёт общую auth-capability/bootstrap boundary, но не бизнес-экраны Auth. Затем Auth заполняет существующую границу, не вынуждая Order пересоздавать инфраструктуру. Полная live cross-service role/cookie integration проверяется в Prompt 05.
+
+## 25.1 Этап 0 — обязательное изучение репозитория перед каждой задачей
+
+Этап 0 повторяется в начале **каждой** задачи Codex.
+
+Codex должен изучить, где доступно:
+
+1. корень репозитория и текущий рабочий каталог;
+2. все применимые `AGENTS.md` / `AGENTS.override.md` и их область действия;
+3. `git status --short` / информацию о текущей ветке без смены веток;
+4. `package.json` и lockfile;
+5. фактически используемый менеджер пакетов;
+6. структуру каталогов;
+7. Vite/TypeScript/lint/test/build configuration;
+8. router и соглашения маршрутов;
+9. общие UI/design tokens/layouts;
+10. общий API/error/config layer;
+11. mock/MSW bootstrap, handlers, scenarios и fixtures;
+12. существующие тесты и тестовые утилиты;
+13. относящиеся README/docs/OpenAPI/generated-client artifacts;
+14. существующие модули сервисов, которые уже могут содержать работу предыдущих задач;
+15. незакоммиченные пользовательские изменения и файлы вне текущего scope.
+
+Codex не должен предполагать чистоту репозитория или точное следование предыдущих этапов угаданному дереву каталогов. Реальный репозиторий имеет приоритет в низкоуровневом размещении файлов, пока оно совместимо с этим планом.
+
+Перед редактированием Codex выводит компактный inventory:
+
+```text
+CREATE:
+- ...
+
+MODIFY:
+- ...
+
+PRESERVE:
+- user/unrelated files and architectural areas intentionally left untouched
+
+CONTRACT/TBD NOTES:
+- only unresolved points that affect the current task
+```
+
+Затем Codex непосредственно выполняет изменения в репозитории.
+
+## 25.2 Общий цикл проверки для каждой задачи
+
+После каждого связного фрагмента реализации и всегда до завершения запускать проверки, которые репозиторий фактически предоставляет. Предпочитать package scripts вместо выдумывания параллельных вариантов команд.
+
+Типичный минимум при наличии:
+
+```text
+lint
+-> typecheck / vue-tsc
+-> relevant unit/component tests
+-> relevant integration/E2E subset
+-> production build
+```
+
+Обязательное поведение:
+
+1. запускать команды, а не только рекомендовать их;
+2. ждать завершения команд;
+3. изучать failures;
+4. исправлять failures, вызванные текущей задачей;
+5. повторять до зелёного результата или доказанного ограничения среды;
+6. никогда не заявлять об успешной проверке, если она фактически не прошла;
+7. если проверка не запускается, сообщить точную попытку команды, причину сбоя и что остаётся непроверенным;
+8. не расширяться до постороннего refactoring только ради полного совершенства шумного репозитория.
+
+В конце изучить `git diff` / `git status` и проверить scope. Не использовать `git reset --hard`, `git clean -fd`, force push, деструктивный checkout/revert и не удалять пользовательские изменения. Не выполнять commit/push без явного запроса.
+
+## 25.3 Дисциплина зависимостей
+
+До добавления любой runtime dependency Codex должен проверить:
+
+1. задача не решается уже установленными зависимостями/native browser APIs;
+2. этот мастер-план уже одобряет dependency или репозиторий стандартизировался на ней;
+3. dependency существенно уменьшает implementation complexity или correctness risk;
+4. maintenance/bundle/security cost пропорциональна.
+
+Задача сервиса не может мигрировать framework, router, state management, HTTP strategy, test runner, UI library или mock framework. Если репозиторий уже отличается от плана по легитимной предыдущей причине, Codex определяет расхождение до решения сохранить или минимально согласовать его.
+
+Dev dependencies, требуемые master testing/tooling strategy, допустимы, когда относятся к текущему этапу и ещё отсутствуют.
+
+## 25.4 Этап 1 — FRONTEND-IMPLEMENTATION-PROMPT-00-FOUNDATION
+
+### Цель
+
+Сделать единый репозиторий zolotoy.dev устанавливаемым, запускаемым, тестируемым и готовым ко всем модулям сервисов **без реализации бизнес-логики сервисов**.
+
+### Scope
+
+- Vue 3 + strict TypeScript + Vite baseline, только если репозиторий ещё не bootstrapped;
+- Vue Router и route/module placeholders;
+- общая оболочка приложения, service navigation/switcher и technical landing;
+- общие design tokens/global styles;
+- минимальные переиспользуемые UI primitives, действительно требуемые планируемыми модулями;
+- TanStack Query provider;
+- узкая настройка Pinia для действительно глобального client/auth state boundary;
+- общий environment/service registry;
+- общая native-fetch HTTP boundary;
+- нормализованная error model;
+- API mode config (`mock` / `real` или эквивалентная одобренная config);
+- одна MSW bootstrap/scenario foundation без прямой связи компонентов и fixtures;
+- test infrastructure (Vitest/VTU и Playwright wiring, если запланировано и практично на этом этапе);
+- lint/typecheck/build scripts/config;
+- базовое responsive/a11y поведение;
+- README/environment example, необходимый для запуска foundation.
+
+### Явно вне scope
+
+- без UI state machine Order;
+- без registration/login/session pages;
+- без Notification job pages;
+- без Shortener forms/analytics;
+- без спекулятивных service DTO сверх крошечных smoke-test placeholders для проверки инфраструктуры;
+- без дублирующих fake business modules.
+
+### Definition of Done
+
+- установка репозитория успешна выбранным package manager;
+- dev app запускается;
+- shell/navigation работают на desktop/tablet/mobile baseline;
+- неверная environment config завершается понятной ошибкой;
+- mock bootstrap запускается без backend;
+- конфигурация real-mode transport представима без изменений компонентов;
+- lint/typecheck/base tests/build проходят;
+- git diff содержит только foundation changes.
+
+## 25.5 Этап 2 — FRONTEND-IMPLEMENTATION-PROMPT-01-ORDER
+
+### Цель
+
+Реализовать модуль Order на общей инфраструктуре Foundation, mock-first и live-ready.
+
+### Зависимость
+
+Предполагается наличие Prompt 00. Не пересоздавать project/router/design system/HTTP client/MSW bootstrap.
+
+### Обязательные акценты проверки
+
+- UI action policy в зависимости от состояния;
+- поведение `OrderStatus × PaymentStatus × role`;
+- ограничения prepaid и `pay_on_receipt_online`;
+- жизненный цикл idempotency key;
+- UX optimistic concurrency conflict;
+- детерминированные lifecycle/history scenarios;
+- responsive behavior длинных ID/таблиц/timelines.
+
+### Definition of Done
+
+Раздел 28.1 плюс общий Codex task DoD в разделе 28.5.
+
+## 25.6 Этап 3 — FRONTEND-IMPLEMENTATION-PROMPT-02-AUTH
+
+### Цель
+
+Реализовать Auth screens и завершить общий browser authentication lifecycle без redesign Order.
+
+### Зависимость
+
+Предполагается наличие Prompts 00 и 01. Auth должен переиспользовать существующие shared auth boundary/HTTP layer/router/design system и сохранять поведение Order.
+
+### Обязательные акценты проверки
+
+- access token только в памяти;
+- refresh credential никогда не хранится в local/session storage;
+- cookie-compatible refresh abstraction;
+- bootstrap/route guards;
+- координация одного refresh для concurrent 401;
+- обработка 403;
+- sessions/revocation/logout-all;
+- rate limit/session-expired/replay scenarios;
+- существующий Order module остаётся зелёным.
+
+### Definition of Done
+
+Раздел 28.2 плюс общий Codex task DoD в разделе 28.5.
+
+## 25.7 Этап 4 — FRONTEND-IMPLEMENTATION-PROMPT-03-NOTIFICATION
+
+### Цель
+
+Реализовать operational/admin Notification UI с использованием существующей общей инфраструктуры.
+
+### Зависимость
+
+Предполагается наличие Prompts 00–02. Не создавать другой admin shell, table system, API client или mock framework.
+
+### Обязательные акценты проверки
+
+- точный словарь статусов источника;
+- видимость `event -> job -> attempts -> provider result`;
+- поведение retry/dead;
+- прекращение polling;
+- без выдуманного DLQ/statistics API;
+- безопасность provider errors/длинного текста;
+- отсутствие регрессий существующих Order/Auth.
+
+### Definition of Done
+
+Раздел 28.3 плюс общий Codex task DoD в разделе 28.5.
+
+## 25.8 Этап 5 — FRONTEND-IMPLEMENTATION-PROMPT-04-SHORTENER
+
+### Цель
+
+Реализовать компактный Shortener management + analytics UI на существующей общей инфраструктуре.
+
+### Зависимость
+
+Предполагается наличие Prompts 00–03.
+
+### Обязательные акценты проверки
+
+- create/custom alias/expiration;
+- copy/open redirect;
+- list/detail/lifecycle actions только при поддержке контрактом;
+- аналитика day/referrer/device;
+- rate limit/errors/expiry;
+- без выдуманного Redis/singleflight inspector;
+- без list-level analytics N+1;
+- адаптивные charts/tables/длинные URL.
+
+### Definition of Done
+
+Раздел 28.4 плюс общий Codex task DoD в разделе 28.5.
+
+## 25.9 Этап 6 — FRONTEND-IMPLEMENTATION-PROMPT-05-FINAL-INTEGRATION
+
+Эта финальная задача содержит два внутренних прохода.
+
+### Проход A — межсервисная интеграция
+
+- проверить shell/navigation и ленивые маршруты модулей;
+- проверить передачу Auth principal/guards без молчаливого изменения backend role vocabulary;
+- проверить общую обработку ошибок и очистку query cache;
+- проверить согласованность mock/live mode;
+- сравнить общие компоненты и выделить только явно оправданное дублирование (Rule of Three);
+- проверить ссылки на OpenAPI/GitHub/Grafana/health только там, где настроены;
+- проверить environment/service registry всех четырёх сервисов.
+
+### Проход B — production readiness/regression
+
+- полный lint;
+- полный typecheck;
+- полные unit/component tests;
+- полный релевантный Playwright/E2E suite;
+- production build;
+- изучить console/runtime errors критичных mock flows, где позволяет browser tooling;
+- responsive pass desktop/tablet/mobile;
+- accessibility baseline;
+- review dead code/unreferenced files без спекулятивного redesign;
+- review README/environment example/deployment documentation;
+- `git diff` scope и аудит случайных файлов.
+
+### Явно вне scope
+
+Никаких новых product features. Никакого redesign. Никакого расширения backend scope. Только ограниченный refactoring для исправления несогласованности, дублирования, дефектов или пробелов production readiness, обнаруженных при проверке.
+
+### Definition of Done
+
+Раздел 28.6.
+
+## 25.10 Принятие OpenAPI/live API внутри поэтапной работы
+
+Старая концепция единой поздней «OpenAPI phase» заменяется **постепенным принятием контрактов**:
+
+- до каждой задачи сервиса изучить, существует ли/стабилизировался ли соответствующий backend OpenAPI;
+- если стабилен, генерировать/использовать типы на одобренной сетевой границе во время этой задачи;
+- если нестабилен, сохранять временные DTO в adapter boundary и детерминированных mocks;
+- никогда не блокировать mock-first UI из-за недоступного backend;
+- когда generated types заменяют временные, удалить дублирующие transport definitions и повторно выполнить service + regression checks.
+
+Таким образом, real API integration происходит по сервисам по мере доступности, а Prompt 05 проверяет совместную live-ready architecture.
+
+---
