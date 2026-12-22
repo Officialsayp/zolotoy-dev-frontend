@@ -98,7 +98,7 @@ See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/depl
 - [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.en.md)
 - [Go backend implementation](https://github.com/Officialsayp/zolotoy-dev-backend) — work in progress
 - [Current and planned system architecture](https://zolotoy.dev/architecture/)
-- [Cross-service infrastructure and recovery](https://github.com/Officialsayp/zolotoy-dev-infra)
+- [Cross-service infrastructure and recovery](https://github.com/Officialsayp/personal-infra)
 
 ---
 
@@ -191,7 +191,7 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.ru.md)
 - [Реализация Go backend](https://github.com/Officialsayp/zolotoy-dev-backend) — в разработке
 - [Текущая и планируемая архитектура системы](https://zolotoy.dev/ru/architecture/)
-- [Инфраструктура и восстановление](https://github.com/Officialsayp/zolotoy-dev-infra)
+- [Инфраструктура и восстановление](https://github.com/Officialsayp/personal-infra)
 
 ## Documentation languages / Языки документации
 
