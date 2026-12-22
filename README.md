@@ -218,3 +218,9 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [Master frontend plan — EN](docs/frontend/MASTER_FRONTEND_PLAN.en.md) · [RU](docs/frontend/MASTER_FRONTEND_PLAN.ru.md) · [Historical original](docs/frontend/MASTER_FRONTEND_PLAN.md)
 
 `CLAUDE.md` is a machine-readable import directive, not prose; it remains unchanged. / `CLAUDE.md` — машиночитаемая директива импорта, а не текст документации; она сохранена без изменений.
+
+## Copyright / Авторские права
+
+All rights reserved for original project materials. [Reuse and permissions](COPYRIGHT.txt).
+
+Все права на оригинальные материалы проекта защищены. [Условия использования и запрос разрешения](COPYRIGHT.txt).
