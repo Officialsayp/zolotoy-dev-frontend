@@ -5,6 +5,8 @@
 [English](#english) · [Русский](#русский)  
 **Live:** [English](https://zolotoy.dev/) · [Русский](https://zolotoy.dev/ru/)
 
+[Review and reuse / Просмотр и использование](COPYRIGHT.txt)
+
 ---
 
 ## English
@@ -95,7 +97,7 @@ See [Nginx profile](docs/deployment/NGINX.md), [production deployment](docs/depl
 - [Backend requirements and service contracts](docs/backend-specs/)
 - [Frontend engineering plan](docs/frontend/MASTER_FRONTEND_PLAN.en.md)
 - [Go backend implementation](https://github.com/Officialsayp/zolotoy-dev-backend) — work in progress
-- [System architecture and project status](https://github.com/Officialsayp/zolotoy-dev)
+- [Current and planned system architecture](https://zolotoy.dev/architecture/)
 - [Cross-service infrastructure and recovery](https://github.com/Officialsayp/zolotoy-dev-infra)
 
 ---
@@ -125,7 +127,7 @@ Frontend находится в одном репозитории и собира
 - [llms.txt](https://zolotoy.dev/llms.txt) содержит каталог 12 английских и русских Markdown-документов, автоматически сформированных из того же пререндеренного основного содержимого, что и HTML.
 - Каждая публичная страница ссылается на свою альтернативу `index.md` и индекс. HTTP-заголовок Markdown указывает на канонический HTML; карта сайта остаётся только для HTML. Демо и 404 не получают Markdown-версий.
 - Идентификатор Person и публичные профили согласованы с [maxzolotoy.com](https://maxzolotoy.com/), а сайты остаются отдельными WebSite. Формат не гарантирует позиции или цитирование ИИ.
-- Nginx должен отдавать `text/markdown`; деплой контента не устанавливает конфиг хоста. См. [инструкции](docs/deployment/NGINX.md).
+- Nginx должен отдавать `text/markdown`; деплой контента не устанавливает конфиг хоста. См. [инструкции](docs/deployment/NGINX.ru.md).
 
 ### Технологии и архитектура
 
@@ -184,11 +186,11 @@ Cloudflare Worker сохраняется для предпросмотра и э
 
 ### Документация и связанные репозитории
 
-- [Архитектура портфолио и демо](docs/frontend/PORTFOLIO_ARCHITECTURE.md)
+- [Архитектура портфолио и демо](docs/frontend/PORTFOLIO_ARCHITECTURE.ru.md)
 - [Требования и контракты backend-сервисов](docs/backend-specs/)
 - [План разработки frontend](docs/frontend/MASTER_FRONTEND_PLAN.ru.md)
 - [Реализация Go backend](https://github.com/Officialsayp/zolotoy-dev-backend) — в разработке
-- [Общая архитектура и статус проекта](https://github.com/Officialsayp/zolotoy-dev)
+- [Текущая и планируемая архитектура системы](https://zolotoy.dev/ru/architecture/)
 - [Инфраструктура и восстановление](https://github.com/Officialsayp/zolotoy-dev-infra)
 
 ## Documentation languages / Языки документации
@@ -218,3 +220,9 @@ Cloudflare Worker сохраняется для предпросмотра и э
 - [Master frontend plan — EN](docs/frontend/MASTER_FRONTEND_PLAN.en.md) · [RU](docs/frontend/MASTER_FRONTEND_PLAN.ru.md) · [Historical original](docs/frontend/MASTER_FRONTEND_PLAN.md)
 
 `CLAUDE.md` is a machine-readable import directive, not prose; it remains unchanged. / `CLAUDE.md` — машиночитаемая директива импорта, а не текст документации; она сохранена без изменений.
+
+## Copyright / Авторские права
+
+You may review the implementation for hiring or technical assessment without asking. [Reuse requires permission](COPYRIGHT.txt) unless otherwise authorized.
+
+Можно изучать реализацию для оценки кандидата без согласования. [Для повторного использования нужно разрешение](COPYRIGHT.txt), если иное не предусмотрено законом или действующими условиями.
