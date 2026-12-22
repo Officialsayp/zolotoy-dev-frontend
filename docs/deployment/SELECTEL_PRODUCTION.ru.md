@@ -5,9 +5,9 @@
 > Русский перевод исходного документа; технические идентификаторы, команды и ограничения сохранены.
 
 > Детали установки Caddy/lego и восстановления TLS в историческом runbook предшествуют миграции на Nginx. Для hosting/TLS используйте [NGINX](NGINX.ru.md) и текущий infrastructure migration report. Release root, exact-artifact deployment и application rollback применимы.
-> **Не выполняйте исторические команды Caddy/lego или прямой root SSH на текущем VPS.** Действующий хост использует Nginx и Certbot. Актуальная эксплуатация — в [инфраструктурном индексе](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.ru.md).
+> **Не выполняйте исторические команды Caddy/lego или прямой root SSH на текущем VPS.** Действующий хост использует Nginx и Certbot. Актуальная эксплуатация — в [инфраструктурном индексе](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/operational-acceptance.ru.md).
 
-**Текущий статус TLS/HSTS (2026-12-12 МСК):** контролируемое production-продление всех четырёх HTTPS-сертификатов прошло; штатный таймер Certbot включён. Естественная автономная выдача остаётся будущим наблюдением. Действующий этап HSTS 1 — `max-age=604800`, без `includeSubDomains` и `preload`. Дальнейшее увеличение и итоговая приёмка зависят от условий в [инфраструктурных свидетельствах](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/e2-security-drift.ru.md). Этот документ не разрешает повтор исторических команд установки или продления.
+**Текущий статус TLS/HSTS (2026-12-12 МСК):** контролируемое production-продление всех четырёх HTTPS-сертификатов прошло; штатный таймер Certbot включён. Естественная автономная выдача остаётся будущим наблюдением. Действующий этап HSTS 1 — `max-age=604800`, без `includeSubDomains` и `preload`. Дальнейшее увеличение и итоговая приёмка зависят от условий в [инфраструктурных свидетельствах](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/e2-security-drift.ru.md). Этот документ не разрешает повтор исторических команд установки или продления.
 
 Production release root: `/var/www/zolotoy-dev-production/current`.
 

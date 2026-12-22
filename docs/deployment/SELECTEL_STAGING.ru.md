@@ -11,7 +11,7 @@ Production независим: собственные deployment identity, relea
 
 ## Историческая транзакция retirement (не повторять)
 
-Фактическое завершение документировано в [infra retirement runbook](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/retire-selectel-staging.md). Ниже — перевод исходного плана, не новая задача.
+Фактическое завершение документировано в [infra retirement runbook](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/retire-selectel-staging.md). Ниже — перевод исходного плана, не новая задача.
 
 1. Дождаться CI/merge изменения, убедиться в отсутствии staging publication. Сохранить последний release и operational metadata в root-only recovery archive. Сохранить normal production backups.
 2. На VPS определить точные HTTP/HTTPS vhosts staging, отдельный zolotoydeploy key/account, staging directory и отдельный Certbot certificate. Проверить отсутствие dependencies от production/recovery/shared backup/pruning, изучить infra recovery rules.

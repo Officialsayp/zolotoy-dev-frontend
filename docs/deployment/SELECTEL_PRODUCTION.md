@@ -6,11 +6,11 @@
 > predate the Nginx migration. **Do not execute the historical Caddy/lego or
 > direct root SSH instructions on the current VPS.** The active host uses
 > Nginx and Certbot. For current hosting/TLS operations see [NGINX.md](NGINX.md)
-> and the [operational acceptance index](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md).
+> and the [operational acceptance index](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/operational-acceptance.md).
 > The release root, exact-artifact deployment and application rollback
 > protocol remain applicable.
 
-**Current TLS/HSTS status (2026-12-12 MSK):** controlled production renewal of all four active HTTPS certificates passed; the standard Certbot timer remains enabled. Unattended natural issuance is a future observation. Live HSTS stage 1 is `max-age=604800`, without `includeSubDomains` or `preload`. Further increases and final acceptance remain gated in the [infrastructure evidence](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/e2-security-drift.md). No repeat of historical installation or renewal commands is authorized by this document.
+**Current TLS/HSTS status (2026-12-12 MSK):** controlled production renewal of all four active HTTPS certificates passed; the standard Certbot timer remains enabled. Unattended natural issuance is a future observation. Live HSTS stage 1 is `max-age=604800`, without `includeSubDomains` or `preload`. Further increases and final acceptance remain gated in the [infrastructure evidence](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/e2-security-drift.md). No repeat of historical installation or renewal commands is authorized by this document.
 
 The production release root is `/var/www/zolotoy-dev-production/current`.
 

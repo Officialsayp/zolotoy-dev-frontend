@@ -2,7 +2,7 @@
 
 [English](SELECTEL_TLS_RECOVERY.md) · **Русский**
 
-> Исторический документ Caddy/lego. Действующий VPS использует Nginx и Certbot; legacy timer отключён. Для текущих операций см. [инфраструктурный Certbot/systemd runbook](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/certbot-systemd-recovery.ru.md) и [индекс приёмки](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.ru.md). Не применять старую процедуру на текущем VPS.
+> Исторический документ Caddy/lego. Действующий VPS использует Nginx и Certbot; legacy timer отключён. Для текущих операций см. [инфраструктурный Certbot/systemd runbook](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/certbot-systemd-recovery.ru.md) и [индекс приёмки](https://github.com/Officialsayp/personal-infra/blob/main/docs/runbooks/operational-acceptance.ru.md). Не применять старую процедуру на текущем VPS.
 
 Это **справочник оператора**, а не инструкция развёртывания или доказательство совпадения файла репозитория с установленным на VPS. **Не** запускай продление сертификата, не меняй Caddy, не заменяй unit `systemd` и не копируй приватный ключ лишь потому, что этот документ существует.
 
