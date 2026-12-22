@@ -5,11 +5,13 @@
 > Русский перевод исходного документа; технические идентификаторы, команды и ограничения сохранены.
 
 > Детали установки Caddy/lego и восстановления TLS в историческом runbook предшествуют миграции на Nginx. Для hosting/TLS используйте [NGINX](NGINX.ru.md) и текущий infrastructure migration report. Release root, exact-artifact deployment и application rollback применимы.
-> **Не выполняйте исторические команды Caddy/lego или прямой root SSH на текущем VPS.** Актуальная эксплуатация — в [инфраструктурном индексе](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.md).
+> **Не выполняйте исторические команды Caddy/lego или прямой root SSH на текущем VPS.** Действующий хост использует Nginx и Certbot. Актуальная эксплуатация — в [инфраструктурном индексе](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/operational-acceptance.ru.md).
+
+**Текущий статус TLS/HSTS (2026-12-12 МСК):** контролируемое production-продление всех четырёх HTTPS-сертификатов прошло; штатный таймер Certbot включён. Естественная автономная выдача остаётся будущим наблюдением. Действующий этап HSTS 1 — `max-age=604800`, без `includeSubDomains` и `preload`. Дальнейшее увеличение и итоговая приёмка зависят от условий в [инфраструктурных свидетельствах](https://github.com/Officialsayp/zolotoy-dev-infra/blob/main/docs/runbooks/e2-security-drift.ru.md). Этот документ не разрешает повтор исторических команд установки или продления.
 
 Production release root: `/var/www/zolotoy-dev-production/current`.
 
-Исторически renewal был отдельной **root-owned lego/systemd service**, не частью application workflow. [TLS renewal and recovery runbook](SELECTEL_TLS_RECOVERY.md) описывает прежнюю систему; перед повторным использованием архивные unit/script сравнивали с установленными файлами. Baseline root-owned от 21 Oct 2026 указывал на `releases/prod-20261018T145910Z-8c7625cbd433/site` со старым текстом `résumé`; исправленный commit `ffaa95f`.
+Исторически renewal был отдельной **root-owned lego/systemd service**, не частью application workflow. [TLS renewal and recovery runbook](SELECTEL_TLS_RECOVERY.ru.md) описывает прежнюю систему; перед повторным использованием архивные unit/script сравнивали с установленными файлами. Baseline root-owned от 21 Oct 2026 указывал на `releases/prod-20261018T145910Z-8c7625cbd433/site` со старым текстом `résumé`; исправленный commit `ffaa95f`.
 
 Pipeline независим от legacy staging user `zolotoydeploy` (retirement одобрен 2026-12-09) и сайта `/var/www/maxzolotoy`. Не меняет Cloudflare, Caddy, TLS или DNS.
 
