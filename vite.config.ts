@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-import { viteSitePlugin } from './scripts/vite-site-plugin'
+import { viteSitePlugin } from './scripts/vite-site-plugin.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -14,8 +14,10 @@ export default defineConfig({
     },
   },
   build: {
+    // Preserve the Vite 6 browser targets across the bundler upgrade.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     manifest: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         demo: fileURLToPath(new URL('./demo/index.html', import.meta.url)),

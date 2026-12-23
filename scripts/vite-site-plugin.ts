@@ -23,7 +23,7 @@ import {
   legacyRedirectTarget,
   matchDemoRoute,
   DEMO_BASE,
-} from '../src/shared/routing/site-routes'
+} from '../src/shared/routing/site-routes.ts'
 
 /**
  * True for HTML document navigations: paths without a file extension where
